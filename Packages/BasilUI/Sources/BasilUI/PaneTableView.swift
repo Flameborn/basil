@@ -194,14 +194,22 @@ final class PaneTableView: NSTableView {
     }
 
     // Keeps AppKit's other children (columns, header) so parents and children stay consistent.
+    // They are taken from the table itself, not from super: AppKit's own children include a proxy
+    // for every row, which cost about 1 ms per call at 2,600 rows, and VoiceOver asks for the
+    // children for almost every attribute it reads, so each cursor move in a big folder waited
+    // hundreds of milliseconds (and VoiceOver read the row a second time once it caught up).
     override func accessibilityChildren() -> [Any]? {
-        // AppKit's own children are row proxies (dropped), NSTableColumn objects and the header view.
-        let others = (super.accessibilityChildren() ?? []).filter { $0 is NSTableColumn || $0 is NSView }
+        var others: [Any] = tableColumns.filter { !$0.isHidden }
+        if let headerView { others.append(headerView) }
         return exposedRows + others
     }
     @objc func accessibilityRows() -> [Any]? { exposedRows }
     @objc func accessibilityVisibleRows() -> [Any]? { exposedRows }
-    @objc func accessibilitySelectedRows() -> [Any]? {
+    @objc func accessibilitySelectedRows() -> [Any]? { cursorRowElements }
+    /// The same element as the selected row (AppKit's answer was empty, which did not match).
+    override func accessibilitySelectedChildren() -> [Any]? { cursorRowElements }
+
+    private var cursorRowElements: [Any] {
         selectedRow >= 0 && selectedRow < numberOfRows ? [rowElement(selectedRow)] : []
     }
     override func accessibilityCell(forColumn column: Int, row: Int) -> Any? {

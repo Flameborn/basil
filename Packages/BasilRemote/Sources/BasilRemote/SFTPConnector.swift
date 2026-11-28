@@ -154,6 +154,9 @@ public struct SFTPConnector: RemoteConnector {
             let result = try await connection.run { try connection.authenticate(keyFile: key, passphrase: nil) }
             return result == .accepted ? .key(path: key, passphrase: nil) : nil
         }
+        // A key the server would not take is not worth its passphrase (ssh asks the same way):
+        // otherwise an unused encrypted id_ed25519 asked three times before the password.
+        if try await connection.run({ try connection.serverAccepts(publicKeyOf: key) }) == false { return nil }
         var retry = false
         for _ in 0..<3 {
             let request = SecretRequest(kind: .passphrase(keyFile: key), account: connection.endpoint.account,

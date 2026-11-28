@@ -183,6 +183,31 @@ final class SSHConnection: @unchecked Sendable {
         throw sessionError(rc, "Login with \(keyFile) failed")
     }
 
+    /// Asks the server whether it would take the key, from its public half (`<key>.pub`), without
+    /// signing anything, as ssh does before it asks for a passphrase. nil when there is no
+    /// readable public key file; then the caller has to try the private key itself.
+    func serverAccepts(publicKeyOf keyFile: String) throws -> Bool? {
+        guard let session, let blob = KeyFiles.publicKeyBlob(of: keyFile) else { return nil }
+        let user = endpoint.user
+        // libssh2 sends the key without a signature first and calls the signing callback only
+        // when the server answered that it would take it. The callback stops there.
+        let accepted = UnsafeMutablePointer<Bool>.allocate(capacity: 1)
+        accepted.initialize(to: false)
+        defer { accepted.deallocate() }
+        var abstract: UnsafeMutableRawPointer? = UnsafeMutableRawPointer(accepted)
+        let rc = blob.withUnsafeBytes { bytes in
+            libssh2_userauth_publickey(session, user, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count,
+                                       { _, _, _, _, _, abstract in
+                                           abstract?.pointee?.assumingMemoryBound(to: Bool.self).pointee = true
+                                           return -1
+                                       }, &abstract)
+        }
+        if accepted.pointee { return true }
+        if rc == 0 { return true }
+        if Self.isAuthRejection(rc) { return false }
+        throw sessionError(rc, "Login with \(keyFile) failed")
+    }
+
     /// true: logged in; false: the password was refused.
     func authenticate(password: String) throws -> Bool {
         guard let session else { throw VFSError.failed("Not connected") }
@@ -435,6 +460,14 @@ enum KeyFiles {
     static func defaults(home: String = FileManager.default.homeDirectoryForCurrentUser.path) -> [String] {
         ["id_ed25519", "id_ecdsa", "id_rsa"].map { "\(home)/.ssh/\($0)" }
             .filter { FileManager.default.fileExists(atPath: $0) }
+    }
+
+    /// The public key in SSH wire format, from "<key>.pub" ("ssh-ed25519 AAAA... comment").
+    static func publicKeyBlob(of keyFile: String) -> Data? {
+        guard let text = try? String(contentsOfFile: keyFile + ".pub", encoding: .utf8) else { return nil }
+        let fields = text.split(whereSeparator: \.isWhitespace)
+        guard fields.count >= 2, let blob = Data(base64Encoded: String(fields[1])), blob.count > 4 else { return nil }
+        return blob
     }
 
     /// Whether the key needs a passphrase: PEM "ENCRYPTED", or an OpenSSH key whose cipher is not "none".

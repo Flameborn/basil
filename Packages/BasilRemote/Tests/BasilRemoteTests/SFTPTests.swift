@@ -109,6 +109,19 @@ private final class Monitor: TransferMonitor {
         await registry.disconnect(start.location)
     }
 
+    /// Like ssh: an encrypted key the server would not take is never asked about (the user's
+    /// unused id_ed25519 asked three times before the password).
+    @Test func encryptedKeyTheServerDoesNotTakeIsNotAskedFor() async throws {
+        let box = try RemoteSandbox()
+        let key = box.folder.appendingPathComponent("unknown").path
+        try TestServer.run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "another secret", "-f", key])
+        let prompts = TestPrompts(secrets: ["another secret"])
+        await #expect(throws: VFSError.self) {
+            _ = try await connect(box, auth: .keyFile(key), prompts: prompts)
+        }
+        #expect(prompts.state.withLock { $0.secretRequests.isEmpty })
+    }
+
     @Test func cancelledPassphraseStops() async throws {
         let box = try RemoteSandbox()
         await #expect(throws: RemoteCancelled.self) {

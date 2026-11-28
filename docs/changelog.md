@@ -4,6 +4,11 @@ Write new entries under "Unreleased" as you go. `scripts/release.sh` turns that 
 
 ## Unreleased
 
+- Finished copies and moves play the sound Finder plays (Volume Mount), Move to Trash plays "drag to trash" and Delete plays "empty trash". Settings, Sounds and Speech also lists the system's CoreAudio sounds. Completion sounds still at the old default change once; your own sounds and speech settings are kept.
+- Selection commands: Select All is Cmd+A and Cmd+Numpad Plus, Select All Folders sits next to Select All Files in Mark, and Shift+Home / Shift+End (or Option+Shift+Up / Down) select from the cursor to the first or last item and move the cursor there. Select Group, Deselect Group, Invert, Restore and the same-extension commands also have main-keyboard keys: Cmd+Equals, Cmd+Minus, Cmd+Shift+8, Cmd+Slash and Option+Equals / Option+Minus.
+- Moving the cursor with VoiceOver in folders with thousands of items no longer waits a few hundred milliseconds per key press.
+- SFTP no longer asks for the passphrase of an encrypted key the server would not accept (it asked three times before the password); like ssh, the key is offered to the server first.
+
 ## 0.3.0 - 2026-11-25
 
 This is possibly the last release before the 1.0 version.
