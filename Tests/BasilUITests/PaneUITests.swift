@@ -91,7 +91,7 @@ final class PaneUITests: XCTestCase {
         leftTable.typeKey(.delete, modifierFlags: [])
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
         XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: 1).isSelected }, "cursor returns to Beta")
-        Thread.sleep(forTimeInterval: 1)
+        Thread.sleep(forTimeInterval: 1)                                 // AppKit would move the focus after the key
         XCTAssertTrue(leftTable.tableRows.element(boundBy: 1).isSelected, "cursor stays on Beta")
 
         leftTable.typeKey(.tab, modifierFlags: [])
@@ -548,7 +548,7 @@ final class PaneUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(sheet.buttons["Reset to Global Settings"].exists)
         // The sheet slides in: audited once it is in place (the audit samples screen pixels).
-        Thread.sleep(forTimeInterval: 1)
+        Thread.sleep(forTimeInterval: 1)                                 // AppKit would move the focus after the key
         try auditSheet(sheet, "view options")
         for name in ["Folders on top", "Show hidden files", "Relative dates in the last week"] {
             let control = toggle(name, in: sheet)
@@ -628,6 +628,10 @@ final class PaneUITests: XCTestCase {
         let fixture = try XCTUnwrap(path.value as? String)
         let tabs = app.tabGroups["pane.left.tabs"]
         XCTAssertFalse(tabs.exists)                                      // one tab: no tab row
+        leftTable.typeKey(.tab, modifierFlags: .control)                 // one tab: the focus stays in the list
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true"))
+        Thread.sleep(forTimeInterval: 1)                                 // AppKit would move the focus after the key
+        XCTAssertTrue(waitFor { focused.count == 1 && focused.firstMatch.elementType == .tableRow }, focused.debugDescription)
         leftTable.typeKey("t", modifierFlags: .command)
         XCTAssertTrue(tabs.waitForExistence(timeout: 3), app.debugDescription)
         XCTAssertEqual(tabs.radioButtons.count, 2)

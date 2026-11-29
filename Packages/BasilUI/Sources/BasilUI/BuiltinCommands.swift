@@ -226,6 +226,8 @@ enum BuiltinCommands {
         ]
 
         // Folder tabs (TC set, Mac keys).
+        // Close, Next and Previous stay enabled with one tab: a disabled Ctrl+Tab fell through to
+        // AppKit, which moved the focus to the pane's scroll bar. The pane says "Only one tab" instead.
         let multipleTabs: @MainActor (any WorkspaceContext) -> Bool = { _ in (pane()?.tabCount ?? 0) > 1 }
         commands += [
             C(id: "tab.new", title: "New Tab", defaultKeys: [K(.character("t"), .command)]) { _ in pane()?.newTab() },
@@ -235,14 +237,14 @@ enum BuiltinCommands {
                 guard item.isDirectoryLike else { return ctx.announce("Not a folder") }
                 p.newTab(at: item.path)
             },
-            C(id: "tab.close", title: "Close Tab", defaultKeys: [K(.character("w"), .command)], isEnabled: multipleTabs) { _ in
+            C(id: "tab.close", title: "Close Tab", defaultKeys: [K(.character("w"), .command)]) { _ in
                 pane()?.closeTab()
             },
             C(id: "tab.closeOthers", title: "Close Other Tabs", isEnabled: multipleTabs) { _ in pane()?.closeOtherTabs() },
-            C(id: "tab.next", title: "Next Tab", defaultKeys: [K(.tab, .control)], isEnabled: multipleTabs) { _ in
+            C(id: "tab.next", title: "Next Tab", defaultKeys: [K(.tab, .control)]) { _ in
                 pane()?.cycleTab(by: 1)
             },
-            C(id: "tab.previous", title: "Previous Tab", defaultKeys: [K(.tab, [.control, .shift])], isEnabled: multipleTabs) { _ in
+            C(id: "tab.previous", title: "Previous Tab", defaultKeys: [K(.tab, [.control, .shift])]) { _ in
                 pane()?.cycleTab(by: -1)
             },
             C(id: "tab.rename", title: "Rename Tab...") { _ in w?.renameTab() },
