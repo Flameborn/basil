@@ -178,7 +178,12 @@ final class PaneTableView: NSTableView {
 
     func rowElement(_ row: Int) -> PaneRowElement {
         if let element = rowElements[row] { return element }
-        if rowElements.count > 500 { rowElements.removeAll() }
+        if rowElements.count > 500 {
+            // The cursor row keeps its element: a new one would be posted to VoiceOver again.
+            let cursor = selectedRow >= 0 ? rowElements[selectedRow] : nil
+            rowElements.removeAll()
+            if let cursor { rowElements[cursor.row] = cursor }
+        }
         let element = PaneRowElement(table: self, row: row)
         element.identity = keyDelegate?.paneTable(self, identityOfRow: row)
         rowElements[row] = element
@@ -203,6 +208,52 @@ final class PaneTableView: NSTableView {
         if let headerView { others.append(headerView) }
         return exposedRows + others
     }
+    // VoiceOver also asks through the array calls (a count, then one child at a time). AppKit
+    // answers those from its own proxies, one per row: 2,500 children in a 2,500-item folder,
+    // which VoiceOver fetched one by one on every cursor move. That took about 0.6 s, so the
+    // row was read once from the selection change and again 0.6 s later from the focus change.
+    // The answers come from the same elements as the attributes above (AppKit does not mark
+    // these main-actor isolated; accessibility calls them on the main thread).
+    override func accessibilityArrayAttributeCount(_ attribute: NSAccessibility.Attribute) -> Int {
+        let count: Int? = MainActor.assumeIsolated {
+            attribute == .rows ? numberOfRows : ownArray(attribute)?.count
+        }
+        return count ?? super.accessibilityArrayAttributeCount(attribute)
+    }
+
+    override func accessibilityArrayAttributeValues(_ attribute: NSAccessibility.Attribute, index: Int,
+                                                    maxCount: Int) -> [Any] {
+        nonisolated(unsafe) var values: [Any]?
+        MainActor.assumeIsolated {
+            if attribute == .rows {
+                let end = min(numberOfRows, index + max(0, maxCount))
+                values = index >= 0 && index < end ? (index..<end).map { rowElement($0) } : []
+            } else if let array = ownArray(attribute) {
+                let end = min(array.count, index + max(0, maxCount))
+                values = index >= 0 && index < end ? Array(array[index..<end]) : []
+            }
+        }
+        return values ?? super.accessibilityArrayAttributeValues(attribute, index: index, maxCount: maxCount)
+    }
+
+    override func accessibilityIndex(ofChild child: Any) -> Int {
+        nonisolated(unsafe) let child = child
+        let index: Int? = MainActor.assumeIsolated {
+            (accessibilityChildren() ?? []).firstIndex { ($0 as AnyObject) === (child as AnyObject) }
+        }
+        return index ?? super.accessibilityIndex(ofChild: child)
+    }
+
+    private func ownArray(_ attribute: NSAccessibility.Attribute) -> [Any]? {
+        switch attribute {
+        case .children, NSAccessibility.Attribute(rawValue: "AXChildrenInNavigationOrder"):
+            accessibilityChildren()
+        case .visibleRows: exposedRows
+        case .selectedRows, .selectedChildren: cursorRowElements
+        default: nil
+        }
+    }
+
     @objc func accessibilityRows() -> [Any]? { exposedRows }
     @objc func accessibilityVisibleRows() -> [Any]? { exposedRows }
     @objc func accessibilitySelectedRows() -> [Any]? { cursorRowElements }

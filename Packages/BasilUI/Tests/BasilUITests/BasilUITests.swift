@@ -1,3 +1,4 @@
+import AppKit
 import BasilCore
 import BasilVFS
 import Foundation
@@ -199,5 +200,41 @@ import Testing
                 == "Selected 1 of 2 files, 1 of 1 folder, 1.5 KB, filter *.txt, hidden files shown")
         #expect(StatusSummary(rows: [], selected: []).text(size: size, freeSpace: nil, filter: nil, hiddenShown: false) == "Empty folder")
         #expect(FreeSpace.of(localFolder: NSTemporaryDirectory()).map { $0.total > 0 && $0.available <= $0.total } == true)
+    }
+}
+
+/// VoiceOver also asks a table through the array calls (a count, then one child at a time).
+/// AppKit answered those with one proxy per row, so VoiceOver fetched every row of a big folder
+/// on each cursor move; the answers must come from Basil's own elements.
+@MainActor
+@Suite struct PaneTableAccessibilityTests {
+    final class Rows: NSObject, NSTableViewDataSource {
+        func numberOfRows(in tableView: NSTableView) -> Int { 3000 }
+    }
+
+    @Test func arrayCallsAnswerWithOwnElements() throws {
+        let rows = Rows()
+        let table = PaneTableView()
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name")))
+        table.dataSource = rows
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        scroll.documentView = table
+        table.frame.size.width = 400
+        table.reloadData()
+        table.sizeToFit()
+        table.selectRowIndexes(IndexSet(integer: 2500), byExtendingSelection: false)
+
+        let children = table.accessibilityChildren() ?? []
+        #expect(table.accessibilityArrayAttributeCount(.children) == children.count)
+        #expect(children.count < 100)
+        #expect(table.accessibilityArrayAttributeCount(.rows) == 3000)
+        let last = table.accessibilityArrayAttributeValues(.rows, index: 2998, maxCount: 5)
+        #expect(last.count == 2)
+        #expect((last.first as? PaneRowElement)?.row == 2998)
+        let selected = try #require(table.accessibilityArrayAttributeValues(.selectedRows, index: 0, maxCount: 1).first as? PaneRowElement)
+        #expect(selected.row == 2500)
+        #expect(selected === table.rowElement(2500))
+        let index = table.accessibilityIndex(ofChild: selected)
+        #expect(index >= 0 && (children[index] as AnyObject) === selected)
     }
 }

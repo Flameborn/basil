@@ -457,7 +457,12 @@ extension MainWindowController {
 extension PaneViewController {
     /// The pane and its tabs leave a connection that is being closed.
     func leaveConnection(_ location: ProviderLocation, for home: VFSPath) {
-        func inside(_ path: VFSPath) -> Bool { path.outermostContainer.location == location }
+        leave(where: { $0.outermostContainer.location == location }, for: home)
+    }
+
+    /// The pane and its tabs leave the folders `inside` names (a connection being closed, a
+    /// volume being ejected) for `home`.
+    func leave(where inside: (VFSPath) -> Bool, for home: VFSPath) {
         for i in tabs.indices where i != activeTabIndex && inside(tabs[i].directory) {
             tabs[i].directory = home
             tabs[i].cursor = nil

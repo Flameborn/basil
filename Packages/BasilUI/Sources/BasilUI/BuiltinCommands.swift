@@ -64,6 +64,9 @@ enum BuiltinCommands {
             C(id: "pane.locationsRight", title: "Right Pane Locations", defaultKeys: [K(.function(2), .command)]) { _ in
                 w?.showLocationsMenu(for: .right)
             },
+            C(id: "volume.eject", title: "Eject Volume", defaultKeys: [K(.character("e"), [.command, .shift])]) { _ in
+                w?.ejectActiveVolume()
+            },
             // Go (Finder's Go menu keys). Cmd+Shift+G asks for a path, with suggestions.
             C(id: "go.path", title: "Go to Folder or File",
               defaultKeys: [K(.character("g"), [.command, .shift])]) { _ in w?.goToPath() },

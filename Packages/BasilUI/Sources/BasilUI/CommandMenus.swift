@@ -34,7 +34,8 @@ enum BuiltinMenus {
                 // No First Item / Last Item (Home, End): VoiceOver reads a menu item's title when
                 // its key is pressed, which repeats what the cursor move already says.
                 + c("pane.parent")),
-            .submenu("Locations", c("pane.locations", "pane.locationsLeft", "pane.locationsRight")),
+            .submenu("Locations", c("pane.locations", "pane.locationsLeft", "pane.locationsRight") + [.separator]
+                + c("volume.eject")),
             .submenu("Git", c("git.commit", "git.branches", "git.log", "git.fileLog", "git.blame") + [.separator]
                 + c("git.pull", "git.push", "git.fetch")),
             .separator,
