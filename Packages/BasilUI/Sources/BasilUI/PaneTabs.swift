@@ -235,9 +235,9 @@ extension PaneViewController {
         view.window?.makeFirstResponder(tableView)
     }
 
-    /// "Tab 2 of 3, Downloads".
+    /// "Downloads, tab 2 of 3".
     private func announceTab() {
-        delegate?.pane(self, announce: "Tab \(activeTabIndex + 1) of \(tabs.count), \(tabs[activeTabIndex].title)")
+        delegate?.pane(self, announce: "\(tabs[activeTabIndex].title), tab \(activeTabIndex + 1) of \(tabs.count)")
     }
 }
 
