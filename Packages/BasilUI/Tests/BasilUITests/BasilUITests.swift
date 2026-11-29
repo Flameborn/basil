@@ -113,6 +113,9 @@ import Testing
         // Invert touches files only.
         model.invertSelection()
         #expect(names() == ["Music.d", "c.flac", "d.txt", "readme"])
+        // With the setting it inverts folders too, and says how many items changed.
+        #expect(model.invertSelection(includeFolders: true) == 6)
+        #expect(names() == ["a.mp3", "b.MP3"])
 
         // Same extension, without case; a file without one matches files without one.
         model.deselectAll()
@@ -128,5 +131,73 @@ import Testing
         model.restoreSelection()
         #expect(names() == ["readme"])
         model.stop()
+    }
+}
+
+/// Cmd+Shift+S with several folders: every folder keeps its size in the rows, also when the
+/// pane reloads while the sizes are calculated.
+@MainActor
+@Suite struct PaneFolderSizeTests {
+    func poll(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<100 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return condition()
+    }
+
+    @Test func sizesOfSeveralFoldersSurviveAReload() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("basil-sizes-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: url) }
+        for (folder, bytes) in [("Alpha", 100), ("Beta", 2000), ("Gamma", 30)] {
+            let sub = url.appendingPathComponent(folder)
+            try FileManager.default.createDirectory(at: sub.appendingPathComponent("inner"), withIntermediateDirectories: true)
+            try Data(count: bytes).write(to: sub.appendingPathComponent("inner/data.bin"))
+        }
+        let registry = ProviderRegistry()
+        registry.register(LocalProvider())
+        let dir = VFSPath.local(url.path)
+        let model = PaneModel(registry: registry, directory: dir)
+        model.load(dir)
+        #expect(await poll { model.rows.count == 3 && !model.isLoading })
+        let folders = model.rows.map(\.path)
+
+        // A reload starts while the sizes are calculated, and one after.
+        let sizes = Task { try await model.calculateSizes(of: folders) }
+        model.reload(cursor: nil)
+        _ = try await sizes.value
+        func shown() -> [String: Int64] {
+            Dictionary(uniqueKeysWithValues: model.rows.compactMap { item in item.size.map { (item.name, $0) } })
+        }
+        let expected: [String: Int64] = ["Alpha": 100, "Beta": 2000, "Gamma": 30]
+        #expect(await poll { !model.isLoading && shown() == expected }, "\(shown())")
+        model.reload(cursor: nil)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await poll { !model.isLoading && shown() == expected }, "\(shown())")
+        model.stop()
+    }
+}
+
+/// The status line: zero counts left out, the selection, free space at the end.
+@Suite struct StatusSummaryTests {
+    func item(_ name: String, folder: Bool = false, size: Int64? = nil) -> FileItem {
+        FileItem(path: .local("/x/\(name)"), kind: folder ? .directory : .file, size: size, modified: nil)
+    }
+
+    @Test func leavesOutZeroCountsAndEndsWithFreeSpace() {
+        let size = SizeFormat(unit: .dynamic, base: 1000)
+        let rows = [item("a", folder: true), item("b.txt", size: 1500), item("c.txt", size: 500)]
+        let space = FreeSpace(available: 120_000_000_000, total: 500_000_000_000)
+
+        let none = StatusSummary(rows: rows, selected: [])
+        #expect(none.text(size: size, freeSpace: space, filter: nil, hiddenShown: false)
+                == "Nothing selected, 2 files, 1 folder, 2 KB, 120 GB free of 500 GB")
+        let two = StatusSummary(rows: rows, selected: [rows[1].path, rows[2].path])
+        #expect(two.text(size: size, freeSpace: nil, filter: nil, hiddenShown: false) == "Selected 2 of 2 files, 2 KB")
+        let mixed = StatusSummary(rows: rows, selected: [rows[0].path, rows[1].path])
+        #expect(mixed.text(size: size, freeSpace: nil, filter: "*.txt", hiddenShown: true)
+                == "Selected 1 of 2 files, 1 of 1 folder, 1.5 KB, filter *.txt, hidden files shown")
+        #expect(StatusSummary(rows: [], selected: []).text(size: size, freeSpace: nil, filter: nil, hiddenShown: false) == "Empty folder")
+        #expect(FreeSpace.of(localFolder: NSTemporaryDirectory()).map { $0.total > 0 && $0.available <= $0.total } == true)
     }
 }

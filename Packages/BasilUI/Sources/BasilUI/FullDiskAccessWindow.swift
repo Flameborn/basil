@@ -187,8 +187,7 @@ final class FullDiskAccessViewController: NSViewController {
     }
 
     private func announce(_ message: String) {
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
-                             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        Announcement.post(message)
     }
 
     @objc private func openSettings() { FullDiskAccess.openSettings() }

@@ -165,8 +165,7 @@ final class CommandLineBar: ThemedBox, NSTextFieldDelegate {
     }
 
     private func announce(_ message: String) {
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
-                             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        Announcement.post(message)
     }
 
     /// Single quotes around text the shell would split or expand.

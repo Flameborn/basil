@@ -325,16 +325,14 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
         activePane.navigate(to: directory)
     }
 
+    /// Immediate feedback interrupts VoiceOver's current speech; pass `interrupting: false` for
+    /// results that arrive on their own (see `Announcement`).
     public func announce(_ message: String) {
-        // The app, not the main window: announcements must also be heard while the queue panel is key.
-        NSAccessibility.post(
-            element: NSApp as Any,
-            notification: .announcementRequested,
-            userInfo: [
-                .announcement: message,
-                .priority: NSAccessibilityPriorityLevel.high.rawValue,
-            ]
-        )
+        Announcement.post(message)
+    }
+
+    public func announce(_ message: String, interrupting: Bool) {
+        Announcement.post(message, interrupting: interrupting)
     }
 }
 

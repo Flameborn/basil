@@ -22,6 +22,9 @@ final class SearchIndexStatus {
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private var observed: Set<ObjectIdentifier> = []
     @ObservationIgnored private var states: [ObjectIdentifier: FilenameIndex.State] = [:]
+    /// The mounted volumes, listed again only on mounts, unmounts and setting changes: listing
+    /// them asks every volume (slow with SMB shares), and index states change many times a second.
+    @ObservationIgnored private var mounted: [MountedVolume] = []
 
     init(indexes: SearchIndexes, settings: SettingsStore) {
         self.indexes = indexes
@@ -31,13 +34,18 @@ final class SearchIndexStatus {
 
     /// Lists the volumes again and each index's state (after mounts and setting changes).
     func refresh() {
+        mounted = MountedVolume.current()
+        refreshStates()
+    }
+
+    /// Each index's state, with the volumes listed last time (an index changed its state).
+    private func refreshStates() {
         var result: [Row] = []
         if let boot = indexes.boot {
             result.append(Row(id: "boot", name: Self.bootName, isNetwork: false, isMounted: true,
                               status: settings.settings.searchIndex ? text(for: boot) : "Status: off"))
         }
         let chosen = settings.settings.indexedVolumes
-        let mounted = MountedVolume.current()
         for volume in mounted {
             let ticked = chosen.contains { $0.id == volume.id }
             result.append(Row(id: volume.id, name: volume.name, isNetwork: volume.isNetwork, isMounted: true,
@@ -81,7 +89,7 @@ final class SearchIndexStatus {
             index.observe { [weak self] state in
                 Task { @MainActor in
                     self?.states[id] = state
-                    self?.refresh()
+                    self?.refreshStates()
                 }
             }
         }

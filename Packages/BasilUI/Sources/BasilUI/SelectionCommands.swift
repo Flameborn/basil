@@ -30,8 +30,13 @@ extension MainWindowController {
     }
 
     func invertSelection() {
-        activePane.model.invertSelection()
-        announceSelection(in: activePane, select: true, changed: 1)
+        let includeFolders = settings.settings.invertIncludesFolders
+        let changed = activePane.model.invertSelection(includeFolders: includeFolders)
+        // Nothing to invert (a folder of folders with the setting off) says why instead of
+        // "Selected, 0 items".
+        if changed == 0 { return announce(includeFolders ? "No items" : "No files to invert") }
+        let count = activePane.model.selected.count
+        announce(count > 0 ? "Selected, \(itemCount(count))" : "Deselected")
     }
 
     func restoreSelection() {

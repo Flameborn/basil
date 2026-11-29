@@ -31,6 +31,8 @@ public struct BasilSettings: Codable, Equatable, Sendable {
     public var keyBindings: [KeyBindingOverride] = []
     /// Space on a folder also calculates its size, like Total Commander's option (off by default).
     public var spaceCalculatesFolderSizes = false
+    /// Invert Selection (Num*) also inverts folders (off: files only, like Total Commander).
+    public var invertIncludesFolders = false
     public var bookmarks: [Bookmark] = []
     /// Saved remote connections (Cmd+K), in the user's order. Secrets are in the Keychain.
     public var connections: [SavedConnection] = []
@@ -124,6 +126,7 @@ public struct BasilSettings: Codable, Equatable, Sendable {
         goToRootOnVolumeSwitch = try c.decodeIfPresent(Bool.self, forKey: .goToRootOnVolumeSwitch) ?? d.goToRootOnVolumeSwitch
         keyBindings = try c.decodeIfPresent([KeyBindingOverride].self, forKey: .keyBindings) ?? d.keyBindings
         spaceCalculatesFolderSizes = try c.decodeIfPresent(Bool.self, forKey: .spaceCalculatesFolderSizes) ?? d.spaceCalculatesFolderSizes
+        invertIncludesFolders = try c.decodeIfPresent(Bool.self, forKey: .invertIncludesFolders) ?? d.invertIncludesFolders
         bookmarks = try c.decodeIfPresent([Bookmark].self, forKey: .bookmarks) ?? d.bookmarks
         connections = try c.decodeIfPresent([SavedConnection].self, forKey: .connections) ?? d.connections
         unencryptedAccepted = try c.decodeIfPresent([String].self, forKey: .unencryptedAccepted) ?? d.unencryptedAccepted

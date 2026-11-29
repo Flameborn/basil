@@ -607,6 +607,25 @@ final class PaneViewController: NSViewController {
         table.scrollRowToVisible(clamped)
     }
 
+    /// Rows one Page Up or Page Down moves: the rows that fit in the list, less one, so the
+    /// row the cursor was on stays in view (Total Commander moves by a visible page).
+    var pageRows: Int {
+        max(1, table.rows(in: table.visibleRect).length - 1)
+    }
+
+    /// Page Up / Page Down (`direction` -1 or 1). With `selecting` (Shift), the rows the cursor
+    /// passes over are selected, like holding Shift+Down for a page.
+    func moveCursorByPage(_ direction: Int, selecting: Bool = false) {
+        guard let row = cursorRow else { return }
+        let target = max(0, min(row + direction * pageRows, model.rows.count - 1))
+        if selecting {
+            let last = target == row ? row : target - direction
+            model.selectRange(from: row, to: last)
+            delegate?.pane(self, announce: "Selected, \(itemCount(model.selected.count))")
+        }
+        moveCursor(to: target)
+    }
+
     // MARK: Selection (Total Commander "marking"; the cursor is separate)
 
     func selectToBoundary(end: Bool) {
@@ -894,6 +913,7 @@ final class PaneViewController: NSViewController {
             }
             updateHeader()
             updateStatus()
+            refreshFreeSpace()
             if changedDirectory {
                 shownDirectory = model.directory
                 sizeTask?.cancel()
@@ -976,29 +996,34 @@ final class PaneViewController: NSViewController {
         view.window?.makeFirstResponder(table)
     }
 
-    /// The status line text; also what Option+I reads.
+    /// The status line text; also what Option+I reads (see `StatusSummary`).
     var statusText: String {
         if model.isLoading { return "Loading..." }
-        let size = formatters.size
-        var files = 0, dirs = 0, selFiles = 0, selDirs = 0
-        var totalBytes: Int64 = 0, selBytes: Int64 = 0
-        for item in model.rows {
-            let isSel = model.selected.contains(item.path)
-            if item.isDirectoryLike {
-                dirs += 1
-                // Folder sizes count once calculated (Cmd+Shift+S), as in Total Commander.
-                totalBytes += item.size ?? 0
-                if isSel { selDirs += 1; selBytes += item.size ?? 0 }
-            } else {
-                files += 1
-                totalBytes += item.size ?? 0
-                if isSel { selFiles += 1; selBytes += item.size ?? 0 }
-            }
+        return StatusSummary(rows: model.rows, selected: model.selected)
+            .text(size: formatters.size, freeSpace: freeSpace?.directory == model.directory ? freeSpace?.space : nil,
+                  filter: model.filter?.text, hiddenShown: model.showHidden)
+    }
+
+    /// Free space of the shown folder's volume, read off the main thread after each reload (local
+    /// disks and mounted shares; servers without a local folder leave it out).
+    private var freeSpace: (directory: VFSPath, space: FreeSpace)?
+    private var freeSpaceTask: Task<Void, Never>?
+
+    private func refreshFreeSpace() {
+        let directory = model.directory
+        guard let local = model.registry.localPath(of: directory) else {
+            freeSpace = nil
+            return
         }
-        var text = "\(size.string(selBytes)) of \(size.string(totalBytes)) in \(selFiles) of \(files) files, \(selDirs) of \(dirs) folders selected"
-        if let filter = model.filter { text += ", filter \(filter.text)" }
-        if model.showHidden { text += ", hidden files shown" }
-        return text
+        freeSpaceTask?.cancel()
+        freeSpaceTask = Task { [weak self] in
+            let space = await Task.detached(priority: .utility) { FreeSpace.of(localFolder: local.path) }.value
+            guard let self, !Task.isCancelled, self.model.directory == directory else { return }
+            let new = space.map { (directory: directory, space: $0) }
+            guard new?.space != self.freeSpace?.space || new?.directory != self.freeSpace?.directory else { return }
+            self.freeSpace = new
+            self.updateStatus()
+        }
     }
 
     private func updateStatus() {
@@ -1107,12 +1132,22 @@ extension PaneViewController: PaneTableViewKeyDelegate {
         }
     }
 
-    /// A cell's spoken text: the column's spoken text when given, otherwise its visible text
-    /// ("" leaves the cell out, e.g. a folder's empty extension). The name adds ", selected".
+    /// What a row shows, for keeping its accessibility element across reloads.
     func paneTable(_ table: PaneTableView, identityOfRow row: Int) -> AnyHashable? {
-        row >= 0 && row < model.rows.count ? AnyHashable(model.rows[row].path) : nil
+        guard row >= 0 && row < model.rows.count else { return nil }
+        let path = model.rows[row].path
+        // A folder's calculated size is part of the identity: a row that changed its text gets a
+        // new element, so VoiceOver reads the new size instead of the text it read before.
+        return AnyHashable(RowIdentity(path: path, folderSize: model.folderSizes[path]))
     }
 
+    private struct RowIdentity: Hashable {
+        let path: VFSPath
+        let folderSize: Int64?
+    }
+
+    /// A cell's spoken text: the column's spoken text when given, otherwise its visible text
+    /// ("" leaves the cell out, e.g. a folder's empty extension). The name adds ", selected".
     func paneTable(_ table: PaneTableView, spokenTextForRow row: Int, column: Int) -> String {
         guard row < model.rows.count, column < table.tableColumns.count,
               let def = ColumnCatalog.definition(ColumnID(rawValue: table.tableColumns[column].identifier.rawValue))

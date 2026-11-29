@@ -1,4 +1,5 @@
 import AppKit
+import BasilIntegrations
 import BasilCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -86,8 +87,7 @@ struct ThemeSettings: View {
 
     private func say(_ text: String) {
         message = text
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
-                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        Announcement.post(text)
     }
 
     private func update(_ theme: ThemeDefinition) {

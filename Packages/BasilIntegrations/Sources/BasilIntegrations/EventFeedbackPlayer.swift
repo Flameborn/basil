@@ -71,11 +71,8 @@ public final class EventFeedbackPlayer {
     public func speak(_ text: String) {
         guard !text.isEmpty else { return }
         if NSWorkspace.shared.isVoiceOverEnabled {
-            // The app, not a window: announcements must be heard whichever window is key.
-            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
-                .announcement: text,
-                .priority: NSAccessibilityPriorityLevel.high.rawValue,
-            ])
+            // A finished operation waits until VoiceOver has read what the user is on.
+            Announcement.post(text, interrupting: false)
         } else {
             synthesizer.speak(AVSpeechUtterance(string: text))
         }

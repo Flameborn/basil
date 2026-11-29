@@ -93,6 +93,15 @@ enum BuiltinCommands {
             },
             C(id: "cursor.first", title: "First Item", defaultKeys: [K(.home)]) { _ in pane()?.moveCursor(to: 0) },
             C(id: "cursor.last", title: "Last Item", defaultKeys: [K(.end)]) { _ in pane()?.moveCursor(to: .max) },
+            // Page Up / Page Down (Fn+Up / Fn+Down) move the cursor by a visible page, like TC.
+            C(id: "cursor.pageUp", title: "Page Up", defaultKeys: [K(.pageUp)]) { _ in pane()?.moveCursorByPage(-1) },
+            C(id: "cursor.pageDown", title: "Page Down", defaultKeys: [K(.pageDown)]) { _ in pane()?.moveCursorByPage(1) },
+            C(id: "select.pageUp", title: "Select Page Up", defaultKeys: [K(.pageUp, .shift)]) { _ in
+                pane()?.moveCursorByPage(-1, selecting: true)
+            },
+            C(id: "select.pageDown", title: "Select Page Down", defaultKeys: [K(.pageDown, .shift)]) { _ in
+                pane()?.moveCursorByPage(1, selecting: true)
+            },
 
             // Selection (Total Commander "marking"): the cursor and the selection are separate.
             C(id: "select.toggle", title: "Select or Deselect", defaultKeys: [K(.space)]) { _ in pane()?.toggleSelectionAtCursor(calculateSize: true) },

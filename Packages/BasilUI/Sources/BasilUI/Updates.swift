@@ -287,8 +287,7 @@ final class UpdateProgressSheet {
         bar.startAnimation(nil)
         label.stringValue = "Checking and installing"
         cancel.isEnabled = false
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
-                             userInfo: [.announcement: "Checking and installing", .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        Announcement.post("Checking and installing")
     }
 
     @objc private func cancelPressed() {

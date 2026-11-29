@@ -164,8 +164,7 @@ struct SettingsSidebar: View {
         guard let index = sections.firstIndex(of: navigation.tab) else { return .ignored }
         let next = min(max(index + step, 0), sections.count - 1)
         navigation.tab = sections[next]
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
-                             userInfo: [.announcement: sections[next].title, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        Announcement.post(sections[next].title)
         return .handled
     }
 }
@@ -461,6 +460,11 @@ struct NavigationSettings: View {
             Toggle("Space calculates folder sizes", isOn: $store.settings.spaceCalculatesFolderSizes)
                 .accessibilityLabel("Space calculates folder sizes")
             Text("When on, selecting a folder with Space also calculates its size, like Cmd+Shift+S.")
+                .font(.callout)
+                .foregroundStyle(Theme.secondaryTextColor)
+            Toggle("Invert Selection also inverts folders", isOn: $store.settings.invertIncludesFolders)
+                .accessibilityLabel("Invert Selection also inverts folders")
+            Text("When off, Invert Selection (Numpad Multiply) changes only files and leaves selected folders selected, like Total Commander.")
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryTextColor)
         }
@@ -837,8 +841,7 @@ struct BookmarkSettings: View {
 @MainActor
 private func announce(_ message: String) {
     guard let window = NSApp.keyWindow else { return }
-    NSAccessibility.post(element: window, notification: .announcementRequested,
-                         userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    Announcement.post(message)
 }
 
 // MARK: - Sounds and speech

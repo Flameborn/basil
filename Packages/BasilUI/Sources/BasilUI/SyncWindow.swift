@@ -1,4 +1,5 @@
 import AppKit
+import BasilIntegrations
 import BasilCore
 import BasilOperations
 import BasilSync
@@ -369,8 +370,7 @@ final class SyncWindowController: NSWindowController, NSWindowDelegate, NSTableV
     }
 
     private func say(_ message: String) {
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
-                             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        Announcement.post(message)
     }
 
     // MARK: Rows

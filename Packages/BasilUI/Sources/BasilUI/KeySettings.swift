@@ -1,4 +1,5 @@
 import AppKit
+import BasilIntegrations
 import BasilCore
 import SwiftUI
 
@@ -102,8 +103,7 @@ final class KeysModel {
 
     private func announce(_ message: String) {
         guard let window = NSApp.keyWindow else { return }
-        NSAccessibility.post(element: window, notification: .announcementRequested,
-                             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        Announcement.post(message)
     }
 }
 
@@ -240,8 +240,7 @@ final class KeyRecorderView: NSView {
     func startRecording() {
         window?.makeFirstResponder(self)
         isRecording = true
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
-                             userInfo: [.announcement: "Press the new key", .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        Announcement.post("Press the new key")
     }
 
     override func mouseDown(with event: NSEvent) { startRecording() }

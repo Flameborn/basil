@@ -8,7 +8,13 @@ Write new entries under "Unreleased" as you go. `scripts/release.sh` turns that 
 - Selection commands: Select All is Cmd+A and Cmd+Numpad Plus, Select All Folders sits next to Select All Files in Mark, and Shift+Home / Shift+End (or Option+Shift+Up / Down) select from the cursor to the first or last item and move the cursor there. Select Group, Deselect Group, Invert, Restore and the same-extension commands also have main-keyboard keys: Cmd+Equals, Cmd+Minus, Cmd+Shift+8, Cmd+Slash and Option+Equals / Option+Minus.
 - Moving the cursor with VoiceOver in folders with thousands of items no longer waits a few hundred milliseconds per key press.
 - SFTP no longer asks for the passphrase of an encrypted key the server would not accept (it asked three times before the password); like ssh, the key is offered to the server first.
-- Fixed: F8 on an SMB share or another network volume in /Volumes (also one mounted by Finder) failed because the share has no Trash. Like Finder, Basil now asks to delete the items permanently there. Deletes asked for by plugins work the same way.
+- Page Up and Page Down (Fn+Up and Fn+Down) move the cursor by a visible page, like Total Commander; with Shift they also select the items passed over.
+- The status bar is easier to read: it leaves out counts that are zero, says "Nothing selected, 10 files, 3 folders, 45 MB" or "Selected 2 of 10 files, 1.2 MB", and ends with the free space of the pane's disk ("120 GB free of 500 GB"), also on mounted shares. Option+I reads the same.
+- New setting "Invert Selection also inverts folders" (Settings, Navigation; off by default, like Total Commander). With nothing to invert, Numpad Multiply says "No files to invert" instead of "Selected, 0 items".
+- VoiceOver: feedback on a key press (Space "Selected", sorting and views, selection commands, errors) interrupts what VoiceOver is reading instead of waiting for it; finished queue items still wait.
+- Fixed: Cmd+Shift+S on several folders could leave some of them showing "<DIR>" when the pane refreshed while the sizes were calculated. VoiceOver now also reads the new size of the row under the cursor.
+- Fixed: with SMB shares mounted, the search index status could slow down Basil, because it listed every volume each time an index changed its state.
+- Fixed: F8 on an SMB share or another network volume in /Volumes (also one mounted by Finder) failed because the share has no Trash. Like Finder, Basil now asks to delete the items permanently there. Deletes asked for by plugins work the same way, and the Unpack dialog offers only Delete permanently for archives there.
 
 ## 0.3.0 - 2026-11-25
 

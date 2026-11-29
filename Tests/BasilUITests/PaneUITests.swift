@@ -123,11 +123,28 @@ final class PaneUITests: XCTestCase {
         leftTable.typeKey(.end, modifierFlags: [])
         leftTable.typeKey(" ", modifierFlags: [])
         let status = app.staticTexts["pane.left.status"]
-        XCTAssertTrue(waitFor { (status.value as? String)?.contains("1 of 4 files, 0 of 2 folders selected") == true }, "\(status.value ?? "")")
+        XCTAssertTrue(waitFor { (status.value as? String)?.hasPrefix("Selected 1 of 4 files,") == true }, "\(status.value ?? "")")
         // The selected file's name is read with ", selected".
         XCTAssertEqual(cellLabels(leftTable.tableRows.element(boundBy: 5)).first, "track.flac, selected")
         leftTable.typeKey("-", modifierFlags: [.command, .shift])   // Deselect All (also Cmd+Numpad Minus)
-        XCTAssertTrue(waitFor { (status.value as? String)?.contains("0 of 4 files, 0 of 2 folders selected") == true }, "\(status.value ?? "")")
+        XCTAssertTrue(waitFor { (status.value as? String)?.hasPrefix("Nothing selected, 4 files, 2 folders") == true }, "\(status.value ?? "")")
+    }
+
+    /// Page Down and Page Up move the cursor by a visible page (the fixture fits on one page, so
+    /// to the last and first item); Shift+Page Up selects the rows passed over.
+    func testPageKeysMoveTheCursorAndShiftSelects() {
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
+        leftTable.typeKey(.home, modifierFlags: [])
+        leftTable.typeKey(.pageDown, modifierFlags: [])
+        XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: 5).isSelected })
+        leftTable.typeKey(.pageUp, modifierFlags: [])
+        XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: 0).isSelected })
+        leftTable.typeKey(.end, modifierFlags: [])
+        leftTable.typeKey(.pageUp, modifierFlags: .shift)
+        XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: 0).isSelected })
+        let status = app.staticTexts["pane.left.status"]
+        XCTAssertTrue(waitFor { (status.value as? String)?.hasPrefix("Selected 4 of 4 files, 1 of 2 folders") == true },
+                      "\(status.value ?? "")")
     }
 
     /// XCUITest cannot type keypad keys, so the numpad commands are reached through the Mark menu.
@@ -150,16 +167,16 @@ final class PaneUITests: XCTestCase {
         }
         sheet.buttons["Select"].click()
         let status = app.staticTexts["pane.left.status"]
-        XCTAssertTrue(waitFor { (status.value as? String)?.contains("2 of 4 files, 0 of 2 folders selected") == true }, "\(status.value ?? "")")
+        XCTAssertTrue(waitFor { (status.value as? String)?.hasPrefix("Selected 2 of 4 files,") == true }, "\(status.value ?? "")")
 
         menuBar.menuBarItems["Mark"].click()
         menuBar.menuItems["Invert Selection"].click()
-        XCTAssertTrue(waitFor { (status.value as? String)?.contains("2 of 4 files, 0 of 2 folders selected") == true }, "\(status.value ?? "")")
+        XCTAssertTrue(waitFor { (status.value as? String)?.hasPrefix("Selected 2 of 4 files,") == true }, "\(status.value ?? "")")
         leftTable.typeKey("-", modifierFlags: [.command, .shift])
-        XCTAssertTrue(waitFor { (status.value as? String)?.contains("0 of 4 files") == true })
+        XCTAssertTrue(waitFor { (status.value as? String)?.hasPrefix("Nothing selected") == true })
         menuBar.menuBarItems["Mark"].click()
         menuBar.menuItems["Restore Selection"].click()
-        XCTAssertTrue(waitFor { (status.value as? String)?.contains("2 of 4 files") == true }, "\(status.value ?? "")")
+        XCTAssertTrue(waitFor { (status.value as? String)?.hasPrefix("Selected 2 of 4 files,") == true }, "\(status.value ?? "")")
     }
 
     func testCreateAndVerifyChecksums() throws {

@@ -82,7 +82,9 @@ final class PaneModel {
                 guard let self, gen == self.generation else { return }
                 let changedDirectory = target != self.directory
                 self.directory = target
-                self.allItems = sorted
+                // Sizes calculated while this listing was read (Cmd+Shift+S during a refresh)
+                // are applied again here, or the refresh would show the folders without them.
+                self.allItems = changedDirectory ? sorted : self.withFolderSizes(sorted)
                 if changedDirectory {
                     self.selected = []
                     self.folderSizes = [:]
@@ -186,12 +188,16 @@ final class PaneModel {
         }
         guard start == directory else { return results }
         for (path, totals) in results { folderSizes[path] = totals.bytes }
-        let items = withFolderSizes(allItems)
-        let order = sortOrder
-        let gen = generation
-        let sorted = await Task.detached(priority: .userInitiated) { ItemSorter.sorted(items, by: order) }.value
-        guard gen == generation, order == sortOrder else { return results }
-        allItems = sorted
+        // Applied to the listing shown now, whatever reloaded meanwhile: a refresh during the
+        // walk (file system events, a queue item) must not drop the sizes from the rows.
+        allItems = withFolderSizes(allItems)
+        if sortOrder.key == .size {
+            let order = sortOrder
+            let items = allItems
+            let gen = generation
+            let sorted = await Task.detached(priority: .userInitiated) { ItemSorter.sorted(items, by: order) }.value
+            if gen == generation, order == sortOrder, start == directory { allItems = withFolderSizes(sorted) }
+        }
         await rebuildRows(cursor: currentCursorProvider?())
         return results
     }
@@ -266,13 +272,19 @@ final class PaneModel {
         return changed
     }
 
-    /// Num*: inverts the selection of the visible files (TC); selected folders stay selected.
-    func invertSelection() {
+    /// Num*: inverts the selection of the visible files (TC); selected folders stay selected,
+    /// unless `includeFolders` (the setting "Invert Selection also inverts folders").
+    /// Returns how many items changed.
+    @discardableResult
+    func invertSelection(includeFolders: Bool = false) -> Int {
         rememberSelection()
-        for item in rows where !item.isDirectoryLike {
+        var changed = 0
+        for item in rows where includeFolders || !item.isDirectoryLike {
             if selected.remove(item.path) == nil { selected.insert(item.path) }
+            changed += 1
         }
         onEvent?(.selectionChanged)
+        return changed
     }
 
     /// Num/: selects the visible items whose names were selected before the last bulk change.

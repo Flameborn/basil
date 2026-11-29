@@ -14,17 +14,27 @@ final class UnpackModel {
     var paths: Bool
     var deleteAfter = false
     var deletePermanently: Bool
+    /// False when an archive is where there is no Trash (an SMB share, most servers): the
+    /// archives can then only be deleted permanently, and the dialog says so.
+    let canTrash: Bool
 
     @ObservationIgnored var onUnpack: ((UnpackModel) -> Void)?
     @ObservationIgnored var onCancel: (() -> Void)?
 
-    init(what: String, targetPath: String, settings: BasilSettings) {
+    init(what: String, targetPath: String, settings: BasilSettings, canTrash: Bool = true) {
         self.what = what
+        self.canTrash = canTrash
         self.targetPath = targetPath
         ownFolder = settings.unpackOwnFolder
         mask = settings.unpackMask
         paths = settings.unpackPaths
         deletePermanently = settings.unpackDeletePermanently
+    }
+
+    /// How the archives are deleted after unpacking, nil when they are kept.
+    var deleteMode: UnpackOperation.DeleteMode? {
+        guard deleteAfter else { return nil }
+        return deletePermanently || !canTrash ? .permanently : .trash
     }
 
     var problem: String? {
@@ -66,12 +76,18 @@ struct UnpackView: View {
                 }
                 Toggle("Delete archive after unpacking", isOn: $model.deleteAfter)
                     .accessibilityLabel("Delete archive after unpacking")
-                Picker("How to delete", selection: $model.deletePermanently) {
-                    Text("Move to Trash").tag(false)
-                    Text("Delete permanently").tag(true)
+                if model.canTrash {
+                    Picker("How to delete", selection: $model.deletePermanently) {
+                        Text("Move to Trash").tag(false)
+                        Text("Delete permanently").tag(true)
+                    }
+                    .accessibilityLabel("How to delete")
+                    .disabled(!model.deleteAfter)
+                } else if model.deleteAfter {
+                    Text("There is no Trash where the archive is, so it is deleted permanently.")
+                        .font(.callout)
+                        .foregroundStyle(Theme.secondaryTextColor)
                 }
-                .accessibilityLabel("How to delete")
-                .disabled(!model.deleteAfter)
                 if model.deleteAfter {
                     Text("The archive is deleted only when everything in it was unpacked without errors or skipped files. All volumes of a multi-volume archive are deleted.")
                         .font(.callout)
@@ -113,7 +129,8 @@ extension MainWindowController {
         let home = VFSPath.local(FileManager.default.homeDirectoryForCurrentUser.path)
         let folder = [other, activePane.model.directory].first { $0.location == .local } ?? home
         let what = archives.count == 1 ? archives[0].name : "\(archives.count) archives"
-        let model = UnpackModel(what: what, targetPath: folder.path, settings: settings.settings)
+        let canTrash = archives.allSatisfy { (try? providers.writableProvider(for: $0.path.location))?.canTrash($0.path) ?? false }
+        let model = UnpackModel(what: what, targetPath: folder.path, settings: settings.settings, canTrash: canTrash)
         let hosting = NSHostingController(rootView: UnpackView(model: model))
         hosting.sizingOptions = [.preferredContentSize]
         hosting.view.setAccessibilityLabel("Unpack \(what)")
@@ -140,11 +157,11 @@ extension MainWindowController {
         settings.settings.unpackOwnFolder = model.ownFolder
         settings.settings.unpackMask = model.mask
         settings.settings.unpackPaths = model.paths
-        settings.settings.unpackDeletePermanently = model.deletePermanently
+        if model.canTrash { settings.settings.unpackDeletePermanently = model.deletePermanently }
         let s = settings.settings
         let options = UnpackOperation.Options(
             ownFolder: model.ownFolder, mask: model.mask, paths: model.paths,
-            deleteAfter: model.deleteAfter ? (model.deletePermanently ? .permanently : .trash) : nil,
+            deleteAfter: model.deleteMode,
             copy: SecureCopyOptions(verifyDestination: s.verifyCopies, unstableRetries: s.unstableSourceRetries, secure: s.secureCopy))
         let queued = queue.add(UnpackOperation(archives: archives.map(\.path), target: target, options: options, registry: providers))
         pane.model.deselectAll()
