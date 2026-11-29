@@ -362,6 +362,10 @@ extension MainWindowController: PaneViewControllerDelegate {
         announce(message)
     }
 
+    func pane(_ pane: PaneViewController, announceImmediately message: String) {
+        Announcement.postImmediately(message)
+    }
+
     /// Nothing is announced: VoiceOver reads the item under the cursor.
     func paneDidChangeDirectory(_ pane: PaneViewController) {
         if pane.side == activeSide { updateTitle() }

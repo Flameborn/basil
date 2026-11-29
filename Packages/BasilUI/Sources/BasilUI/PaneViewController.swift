@@ -7,6 +7,8 @@ protocol PaneViewControllerDelegate: AnyObject {
     func paneDidBecomeActive(_ pane: PaneViewController)
     func pane(_ pane: PaneViewController, perform chord: KeyChord) -> Bool
     func pane(_ pane: PaneViewController, announce message: String)
+    /// Cuts off whatever VoiceOver is saying (`Announcement.postImmediately`).
+    func pane(_ pane: PaneViewController, announceImmediately message: String)
     func paneDidChangeDirectory(_ pane: PaneViewController)
     func paneRequestsSettings(_ pane: PaneViewController)
     /// Opens a bookmark, connecting to its server first when needed.
@@ -643,11 +645,16 @@ final class PaneViewController: NSViewController {
         let item = model.rows[row]
         model.toggleSelection(item.path)
         let count = model.selected.count
-        if model.selected.contains(item.path) {
-            delegate?.pane(self, announce: "Selected, \(itemCount(count))")
-            if calculateSize, settings.settings.spaceCalculatesFolderSizes { calculateSizeOnSelect(item) }
+        let message = model.selected.contains(item.path) ? "Selected, \(itemCount(count))"
+            : count > 0 ? "Deselected, \(itemCount(count))" : "Deselected"
+        // Space cuts off the reading of the row; Shift+Up/Down move on, and the next row is read.
+        if advance == 0 {
+            delegate?.pane(self, announceImmediately: message)
         } else {
-            delegate?.pane(self, announce: count > 0 ? "Deselected, \(itemCount(count))" : "Deselected")
+            delegate?.pane(self, announce: message)
+        }
+        if model.selected.contains(item.path), calculateSize, settings.settings.spaceCalculatesFolderSizes {
+            calculateSizeOnSelect(item)
         }
         if advance != 0 { moveCursor(to: row + advance) }
     }

@@ -1,5 +1,6 @@
 import AppKit
 import BasilCore
+import BasilIntegrations
 import BasilVFS
 import Foundation
 import Testing
@@ -212,6 +213,16 @@ import Testing
         func numberOfRows(in tableView: NSTableView) -> Int { 3000 }
     }
 
+    /// Gives each row an identity, so a reload keeps the elements of unchanged rows.
+    final class Keys: PaneTableViewKeyDelegate {
+        func paneTable(_ table: PaneTableView, perform chord: KeyChord) -> Bool { false }
+        func paneTable(_ table: PaneTableView, typeAhead text: String) {}
+        func paneTableDidBecomeFirstResponder(_ table: PaneTableView) {}
+        func paneTableMenu(_ table: PaneTableView) -> NSMenu? { nil }
+        func paneTable(_ table: PaneTableView, spokenTextForRow row: Int, column: Int) -> String { "row \(row)" }
+        func paneTable(_ table: PaneTableView, identityOfRow row: Int) -> AnyHashable? { row }
+    }
+
     @Test func arrayCallsAnswerWithOwnElements() throws {
         let rows = Rows()
         let table = PaneTableView()
@@ -236,5 +247,39 @@ import Testing
         #expect(selected === table.rowElement(2500))
         let index = table.accessibilityIndex(ofChild: selected)
         #expect(index >= 0 && (children[index] as AnyObject) === selected)
+    }
+
+    /// Space: "Selected, 2 items" is spoken through a focus change (an announcement cannot cut
+    /// off VoiceOver's reading of a row). The message keeps focus through a reload of the same
+    /// rows, and the next cursor move gives focus back to the row.
+    @Test func immediateSpeechTakesFocusUntilTheCursorMoves() throws {
+        let rows = Rows()
+        let keys = Keys()
+        let table = PaneTableView()
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name")))
+        table.dataSource = rows
+        table.keyDelegate = keys
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        scroll.documentView = table
+        let window = NSWindow(contentRect: scroll.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = scroll
+        table.reloadData()
+        #expect(window.makeFirstResponder(table))
+        table.selectRowIndexes(IndexSet(integer: 4), byExtendingSelection: false)
+        table.selectRowIndexes(IndexSet(integer: 5), byExtendingSelection: false)
+        #expect((table.accessibilityFocusedUIElement as AnyObject) === table.rowElement(5))
+
+        #expect(table.speakImmediately("Selected, 2 items"))
+        let message = try #require(table.accessibilityFocusedUIElement as? SpokenMessageElement)
+        #expect(message.accessibilityLabel() == "Selected, 2 items")
+        #expect(message.accessibilityRoleDescription() == "")
+        table.reloadData()
+        table.rowsReplaced()
+        #expect((table.accessibilityFocusedUIElement as AnyObject) === message)
+
+        table.selectRowIndexes(IndexSet(integer: 6), byExtendingSelection: false)
+        #expect((table.accessibilityFocusedUIElement as AnyObject) === table.rowElement(6))
     }
 }

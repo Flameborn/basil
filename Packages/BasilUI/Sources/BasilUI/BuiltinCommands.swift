@@ -1,4 +1,5 @@
 import BasilCore
+import BasilIntegrations
 import Foundation
 
 /// Built-in pane and navigation commands with their default (Total Commander, Mac-adapted) keys.
@@ -123,22 +124,22 @@ enum BuiltinCommands {
               defaultKeys: [K(.character("a"), .command), K(.numpad("+"), .command)]) { ctx in
                 guard let p = pane() else { return }
                 p.model.selectAll()
-                ctx.announce("Selected, \(itemCount(p.model.selected.count))")
+                Announcement.postImmediately("Selected, \(itemCount(p.model.selected.count))")
             },
             C(id: "select.allFiles", title: "Select All Files") { ctx in
                 guard let p = pane() else { return }
                 p.model.selectAllFiles()
-                ctx.announce("Selected, \(itemCount(p.model.selected.count))")
+                Announcement.postImmediately("Selected, \(itemCount(p.model.selected.count))")
             },
             C(id: "select.allFolders", title: "Select All Folders") { ctx in
                 guard let p = pane() else { return }
                 p.model.selectAllFolders()
-                ctx.announce("Selected, \(itemCount(p.model.selected.count))")
+                Announcement.postImmediately("Selected, \(itemCount(p.model.selected.count))")
             },
             C(id: "select.none", title: "Deselect All",
               defaultKeys: [K(.numpad("-"), .command), K(.character("-"), [.command, .shift])]) { ctx in
                 pane()?.model.deselectAll()
-                ctx.announce("Deselected")
+                Announcement.postImmediately("Deselected")
             },
             // Total Commander's numpad keys, with alternatives for keyboards without a numpad.
             C(id: "select.group", title: "Select Group...",

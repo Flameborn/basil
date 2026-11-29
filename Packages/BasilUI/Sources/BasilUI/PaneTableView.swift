@@ -1,5 +1,6 @@
 import AppKit
 import BasilCore
+import BasilIntegrations
 import Quartz
 
 @MainActor
@@ -39,6 +40,7 @@ final class PaneTableView: NSTableView {
         let ok = super.becomeFirstResponder()
         if ok {
             rowHasFocus = false
+            spokenMessage = nil
             keyDelegate?.paneTableDidBecomeFirstResponder(self)
         }
         return ok
@@ -274,6 +276,7 @@ final class PaneTableView: NSTableView {
     override var accessibilityFocusedUIElement: Any? {
         nonisolated(unsafe) var focused: Any? = self
         MainActor.assumeIsolated {
+            if let spokenMessage { focused = spokenMessage; return }
             if rowHasFocus, selectedRow >= 0, selectedRow < numberOfRows { focused = rowElement(selectedRow) }
         }
         return focused
@@ -306,9 +309,14 @@ final class PaneTableView: NSTableView {
         rowHasFocus = true
         let element = rowElement(selectedRow)
         guard force || element !== lastFocusPosted else { return }
+        spokenMessage = nil
         lastFocusPosted = element
         NSAccessibility.post(element: element, notification: .focusedUIElementChanged)
     }
+
+    /// The message VoiceOver has focus on (`Announcement.postImmediately`), until the cursor row
+    /// gets focus again.
+    private var spokenMessage: SpokenMessageElement?
 
     func refreshVisibleRows() {
         let range = rows(in: visibleRect)
@@ -551,3 +559,16 @@ extension KeyChord {
     }
 }
 
+
+extension PaneTableView: ImmediateSpeechHost {
+    /// VoiceOver gets focus on an element that reads the message, which cuts off whatever it was
+    /// saying (an announcement cannot cut off its reading of a row). The next cursor move gives
+    /// focus back to the row.
+    func speakImmediately(_ message: String) -> Bool {
+        guard window?.firstResponder === self else { return false }
+        let element = SpokenMessageElement(message, parent: self)
+        spokenMessage = element
+        NSAccessibility.post(element: element, notification: .focusedUIElementChanged)
+        return true
+    }
+}

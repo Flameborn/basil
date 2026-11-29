@@ -1,5 +1,6 @@
 import AppKit
 import BasilCore
+import BasilIntegrations
 
 /// Total Commander's numpad selection commands: Num+ / Num- select or deselect a group by mask,
 /// Num* inverts, Num/ restores, Option+Num+ / Option+Num- work on the cursor file's extension.
@@ -36,7 +37,7 @@ extension MainWindowController {
         // "Selected, 0 items".
         if changed == 0 { return announce(includeFolders ? "No items" : "No files to invert") }
         let count = activePane.model.selected.count
-        announce(count > 0 ? "Selected, \(itemCount(count))" : "Deselected")
+        Announcement.postImmediately(count > 0 ? "Selected, \(itemCount(count))" : "Deselected")
     }
 
     func restoreSelection() {
@@ -49,9 +50,10 @@ extension MainWindowController {
     /// Same words as Space: "Selected, 3 items", "Deselected, 1 item", "Deselected".
     private func announceSelection(in pane: PaneViewController, select: Bool, changed: Int) {
         let count = pane.model.selected.count
-        if changed == 0 { return announce("No matching items") }
-        if select { return announce("Selected, \(itemCount(count))") }
-        announce(count > 0 ? "Deselected, \(itemCount(count))" : "Deselected")
+        let message = changed == 0 ? "No matching items"
+            : select ? "Selected, \(itemCount(count))"
+            : count > 0 ? "Deselected, \(itemCount(count))" : "Deselected"
+        Announcement.postImmediately(message)
     }
 
     private struct MaskAnswer {

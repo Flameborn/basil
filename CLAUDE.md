@@ -236,7 +236,8 @@ Sync compares two directories (left and right panes), optionally including subdi
 ### Accessibility requirements
 
 - Every interactive element needs a correct accessibility role, label and value. Panes expose rows and cells as proper table rows and cells.
-- Announce state changes VoiceOver can't infer (operation finished or failed, pane switched, selection count, directory loaded) through `Announcement.post` (BasilIntegrations): it posts on the key window, high priority (interrupts VoiceOver) for feedback to a key press, `interrupting: false` (medium) for results that arrive on their own, such as finished queue items. Never post `.announcementRequested` directly.
+- Announce state changes VoiceOver can't infer (operation finished or failed, pane switched, selection count, directory loaded) through `Announcement.post` (BasilIntegrations): it posts on the key window, high priority for feedback to a key press (cuts off other announcements, not VoiceOver's own reading of a row), `interrupting: false` (medium) for results that arrive on their own, such as finished queue items. Never post `.announcementRequested` directly.
+- Feedback that must cut off VoiceOver's own speech (Space and the selection commands) uses `Announcement.postImmediately`: the key window's first responder, when it is an `ImmediateSpeechHost` (`PaneTableView`), gives VoiceOver focus to a `SpokenMessageElement` holding the message until the cursor row is posted again; elsewhere it is a high-priority announcement. Not for messages followed by a cursor move or a reload of the rows (the row's focus would cut them off).
 - Never convey information only through colour, icons or sound effects.
 - Everything is reachable and operable by keyboard alone.
 - UI tests run `XCUIApplication.performAccessibilityAudit()`.
