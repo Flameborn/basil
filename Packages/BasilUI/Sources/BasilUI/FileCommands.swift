@@ -300,9 +300,10 @@ extension MainWindowController {
         guard !items.isEmpty else { return announce("No items") }
         guard let window, ensureWritable(activePane.model.directory, items: true) else { return }
         let what = items.count == 1 ? items[0].name : FeedbackText.items(items.count)
-        // In search results the items' own place decides (the folder searched).
-        let place = Listings.info(activePane.model.directory.location)?.origin.location ?? activePane.model.directory.location
-        let canTrash = (try? providers.writableProvider(for: place))?.capabilities.contains(.trash) ?? false
+        // Each item's own place decides (in search results the items' real paths; on a share
+        // mounted under /Volumes there is no Trash, so F8 deletes permanently there).
+        let canTrash = activePane.model.directory.location.container == nil
+            && items.allSatisfy { (try? providers.writableProvider(for: $0.path.location))?.canTrash($0.path) ?? false }
         let toTrash = !permanently && canTrash
         let archive = activePane.model.directory.location.container
         let alert = NSAlert()

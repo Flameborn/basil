@@ -158,6 +158,19 @@ extension LocalProvider: WritableProvider {
         }
     }
 
+    /// False on volumes that are not local (smbfs, nfs, afpfs, webdav mounts): they have no
+    /// Trash, so moving there would fail. The nearest existing folder decides for a path that is gone.
+    public func canTrash(_ path: VFSPath) -> Bool {
+        var probe = path.path
+        var fs = statfs()
+        while statfs(probe, &fs) != 0 {
+            let parent = (probe as NSString).deletingLastPathComponent
+            guard !parent.isEmpty, parent != probe else { return true }
+            probe = parent
+        }
+        return fs.f_flags & UInt32(MNT_LOCAL) != 0
+    }
+
     public func trash(_ path: VFSPath) async throws {
         try await LocalIO.run {
             do {

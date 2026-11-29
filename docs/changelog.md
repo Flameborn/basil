@@ -8,6 +8,7 @@ Write new entries under "Unreleased" as you go. `scripts/release.sh` turns that 
 - Selection commands: Select All is Cmd+A and Cmd+Numpad Plus, Select All Folders sits next to Select All Files in Mark, and Shift+Home / Shift+End (or Option+Shift+Up / Down) select from the cursor to the first or last item and move the cursor there. Select Group, Deselect Group, Invert, Restore and the same-extension commands also have main-keyboard keys: Cmd+Equals, Cmd+Minus, Cmd+Shift+8, Cmd+Slash and Option+Equals / Option+Minus.
 - Moving the cursor with VoiceOver in folders with thousands of items no longer waits a few hundred milliseconds per key press.
 - SFTP no longer asks for the passphrase of an encrypted key the server would not accept (it asked three times before the password); like ssh, the key is offered to the server first.
+- Fixed: F8 on an SMB share or another network volume in /Volumes (also one mounted by Finder) failed because the share has no Trash. Like Finder, Basil now asks to delete the items permanently there. Deletes asked for by plugins work the same way.
 
 ## 0.3.0 - 2026-11-25
 
@@ -79,8 +80,12 @@ First release.
 
 - Dual-pane file manager with Total Commander keys and menus, adapted to the Mac, built for VoiceOver and the keyboard.
 - Tabs, path bar, quick filter (Cmd+S), type-ahead, Brief and Full views plus custom views, sorting on Ctrl+Shift+F keys.
+- Locations menu (Cmd+D, Cmd+F1, Cmd+F2) with Home, volumes and bookmarks; each volume remembers the last folder visited in each pane. Go to Folder or File with suggestions, and Finder's Go keys (Cmd+Shift+H, Cmd+Option+L and the rest).
+- Folder sizes (Cmd+Shift+S), an Info sheet (Cmd+I) that can also change the default app for a file type, and Read Status Bar (Option+I).
+- Settings: views and columns, size and date formats, navigation, bookmarks, copying, editor and terminal, sounds and speech.
 - Operation queue with progress window, sounds and speech; copy, move, delete, rename, new folder and new file all run through it.
 - Copy and move engine with an optional secure mode that catches sources changing during the copy.
+- Total Commander's questions when a target exists (Overwrite, Skip, Overwrite All Older, Overwrite All, Skip All, Rename) and when an item fails (Retry, Skip, Skip All, Cancel); an optional read-back check of copied files (Settings, Copying).
 - Multi-Rename tool with masks, counters, search and replace, presets and undo.
 - Archives: browse, extract, pack and test zip, tar (gz, bz2, xz, zstd), 7z and more; RAR extraction; passwords and encrypted names; Unpack dialog.
 - Checksums: create and verify CRC32, MD5, SHA-1, SHA-2, SHA-3, BLAKE3, XXH3 and XXH128.

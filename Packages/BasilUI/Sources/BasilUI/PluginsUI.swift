@@ -29,7 +29,7 @@ extension MainWindowController: PluginHost {
     public func delete(_ items: [VFSPath], toTrash: Bool) {
         guard !items.isEmpty, let window = NSApp.keyWindow ?? window else { return }
         let what = items.count == 1 ? items[0].name : FeedbackText.items(items.count)
-        let canTrash = items.allSatisfy { ((try? providers.writableProvider(for: $0.location))?.capabilities.contains(.trash)) ?? false }
+        let canTrash = items.allSatisfy { (try? providers.writableProvider(for: $0.location))?.canTrash($0) ?? false }
         let trash = toTrash && canTrash
         let alert = NSAlert()
         alert.messageText = trash ? "A plugin wants to move \(what) to the Trash." : "A plugin wants to delete \(what) permanently."

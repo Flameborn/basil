@@ -128,6 +128,10 @@ public protocol WritableProvider: FileSystemProvider {
     var maxTransferChunkSize: Int? { get }
     /// Moves an item (file or whole folder) to the trash. Requires the `.trash` capability.
     func trash(_ path: VFSPath) async throws
+    /// True when `path` can be moved to the trash. Default: the `.trash` capability. A provider
+    /// whose places differ answers per path (LocalProvider: not on network volumes such as SMB
+    /// shares under /Volumes, which have no Trash, so F8 deletes permanently there).
+    func canTrash(_ path: VFSPath) -> Bool
     /// Where this provider as a copy source falls short of the secure copy contract (changes it
     /// cannot see), in sentences for the queue log. Empty when it does not.
     var sourceCaveats: [String] { get }
@@ -153,4 +157,5 @@ extension WritableProvider {
     public var destinationCaveats: [String] { [] }
     public func createFileInPlace(_ path: VFSPath, replacing: Bool) async throws -> (any WritableFile)? { nil }
     public func trash(_ path: VFSPath) async throws { throw VFSError.unsupported("moving to the Trash") }
+    public func canTrash(_ path: VFSPath) -> Bool { capabilities.contains(.trash) }
 }

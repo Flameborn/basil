@@ -125,6 +125,19 @@ struct SMBTests {
         #expect(SMBClient.isMounted(mount))
     }
 
+    /// A share browsed as a local folder under /Volumes has no Trash: F8 deletes permanently there.
+    @Test func mountedShareBrowsedLocallyHasNoTrash() async throws {
+        let c = try await sandbox()
+        let mount = try c.local(c.start).path
+        let local = LocalProvider()
+        #expect(!local.canTrash(.local(mount)))
+        #expect(!local.canTrash(.local(mount + "/not there yet")))
+        #expect(!c.smb.canTrash(c.start))
+        #expect(local.canTrash(.local(NSTemporaryDirectory())))
+        try await c.smb.remove(c.start)
+        await c.close()
+    }
+
     /// macOS keeps a logged-in session for a few seconds after the last share was unmounted and
     /// accepts any password while it lasts: wait until a wrong password fails again.
     func waitUntilLoggedOut() async throws {
