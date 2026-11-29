@@ -4,6 +4,8 @@ Write new entries under "Unreleased" as you go. `scripts/release.sh` turns that 
 
 ## Unreleased
 
+## 0.4.0 - 2026-11-29
+
 - Finished copies and moves play the sound Finder plays (Volume Mount), Move to Trash plays "drag to trash" and Delete plays "empty trash". Settings, Sounds and Speech also lists the system's CoreAudio sounds. Completion sounds still at the old default change once; your own sounds and speech settings are kept.
 - Selection commands: Select All is Cmd+A and Cmd+Numpad Plus, Select All Folders sits next to Select All Files in Mark, and Shift+Home / Shift+End (or Option+Shift+Up / Down) select from the cursor to the first or last item and move the cursor there. Select Group, Deselect Group, Invert, Restore and the same-extension commands also have main-keyboard keys: Cmd+Equals, Cmd+Minus, Cmd+Shift+8, Cmd+Slash and Option+Equals / Option+Minus.
 - Moving the cursor with VoiceOver in folders with thousands of items no longer waits, and each item is read once. Before, VoiceOver fetched every item of the folder on each key press, read the row at once and then a second time more than half a second later, and also held back what Basil said meanwhile (Space's "Selected" came only after that). This happened in big folders anywhere, but was most noticeable on network volumes.
