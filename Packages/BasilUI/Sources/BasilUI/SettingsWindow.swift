@@ -432,7 +432,7 @@ struct ViewsSettings: View {
                         .disabled(!canMove(by: 1))
                     Menu("Add Column") {
                         ForEach(availableColumns, id: \.id) { def in
-                            Button(def.title) { addColumn(def.id) }
+                            Button(def.fullTitle) { addColumn(def.id) }
                         }
                     }
                     .disabled(availableColumns.isEmpty)
@@ -447,7 +447,7 @@ struct ViewsSettings: View {
 
     @ViewBuilder
     private func columnRow(_ spec: ColumnSpec, viewIndex index: Int) -> some View {
-        let title = ColumnCatalog.definition(spec.id)?.title ?? spec.id.rawValue
+        let title = ColumnCatalog.definition(spec.id)?.fullTitle ?? spec.id.rawValue
         Toggle(title, isOn: Binding(
             get: { spec.id == .name || spec.isVisible },
             set: { newValue in
@@ -478,7 +478,7 @@ struct ViewsSettings: View {
               let i = store.settings.views[index].columns.firstIndex(where: { $0.id == selected }),
               store.settings.views[index].columns.indices.contains(i + offset) else { return }
         store.settings.views[index].columns.swapAt(i, i + offset)
-        let title = ColumnCatalog.definition(selected)?.title ?? selected.rawValue
+        let title = ColumnCatalog.definition(selected)?.fullTitle ?? selected.rawValue
         announce("\(title) moved to position \(i + offset + 1)")
     }
 

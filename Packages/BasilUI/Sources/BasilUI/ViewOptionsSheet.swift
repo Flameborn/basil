@@ -67,7 +67,7 @@ final class ViewOptionsModel {
         return columns + missing.map { ColumnSpec($0, visible: false) }
     }
 
-    func title(of id: ColumnID) -> String { ColumnCatalog.definition(id)?.title ?? id.rawValue }
+    func title(of id: ColumnID) -> String { ColumnCatalog.definition(id)?.fullTitle ?? id.rawValue }
 
     func setColumn(_ id: ColumnID, visible: Bool) {
         var list = columnChoices
