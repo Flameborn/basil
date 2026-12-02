@@ -68,6 +68,8 @@ Open the pull request against `master`. The template asks for:
 
 A check named "Changelog" runs on every pull request. It fails while the description has no Changelog section, and when it passes its log shows the entries that will be added. Editing the description runs it again.
 
+The template is only filled in when you open the pull request on GitHub's website. When you write the description yourself (`gh pr create --body`, or an AI coding assistant opening the pull request), copy the template's headings: the "## Changelog" section must be there, and it must be followed by another heading (such as "## How it was tested"), because everything up to the next heading counts as changelog entries.
+
 ## What happens when your pull request is merged
 
 When a pull request is merged on GitHub, the Changelog workflow (`.github/workflows/changelog.yml`) adds its entries to the "Unreleased" section of [docs/changelog.md](docs/changelog.md), each followed by a link to the pull request and your GitHub name:
