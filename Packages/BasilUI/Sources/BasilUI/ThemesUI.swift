@@ -77,7 +77,7 @@ struct ThemeSettings: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 
     static func line(_ pair: ThemeContrast.Pair, _ light: Double, _ dark: Double) -> String {

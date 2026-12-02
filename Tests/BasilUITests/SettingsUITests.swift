@@ -51,7 +51,7 @@ extension PaneUITests {
         field.typeText("#000000\r")
         XCTAssertTrue(waitFor { (field.value as? String) == "#000000" }, "\(field.value ?? "")")
         // Out of the field before auditing (a field being edited confuses the audit).
-        settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Themes'")).firstMatch.click()
+        settings.buttons["Themes"].click()
         try audit(app) { issue in
             if issue.auditType == .action, let element = issue.element,
                element.elementType == .popUpButton || element.elementType == .colorWell || !element.isEnabled { return true }

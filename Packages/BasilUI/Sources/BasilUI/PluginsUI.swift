@@ -136,7 +136,6 @@ struct PluginSettings: View {
                             .accessibilityLabel(status)
                             .accessibilityIdentifier("plugin.status." + entry.id)
                     }
-                    .accessibilityElement(children: .contain)
                     HStack {
                         Button("Reload Plugin") { Task { await manager.reload(entry.id) } }
                             .accessibilityLabel("Reload \(entry.name)")
@@ -158,7 +157,7 @@ struct PluginSettings: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 
     static func status(_ entry: PluginManager.Entry) -> String {
