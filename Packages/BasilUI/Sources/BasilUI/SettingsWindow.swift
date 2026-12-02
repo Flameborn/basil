@@ -67,12 +67,11 @@ public final class SettingsWindowController: NSWindowController {
         window.contentMinSize = NSSize(width: 1000, height: 520)
         super.init(window: window)
         let keys = Self.commands.map { KeysModel(registry: $0) }
-        // The sidebar and the chosen section side by side, as two hosting controllers in an
-        // AppKit split view (so the sidebar's container has a name for VoiceOver).
-        let sidebar = NSHostingController(rootView: SettingsSidebar(navigation: navigation, keys: keys))
-        sidebar.view.setAccessibilityLabel("Settings sections")
-        let detail = NSHostingController(rootView: SettingsView(store: settings, navigation: navigation, keys: keys))
-        detail.view.setAccessibilityLabel("Settings")
+        // The sidebar and the chosen section side by side in an AppKit split view. Neither the split
+        // view nor the hosting views are accessibility groups: VoiceOver finds the two scroll areas
+        // (sections and the chosen section) right in the window.
+        let sidebar = UngroupedHostingController(rootView: SettingsSidebar(navigation: navigation, keys: keys))
+        let detail = UngroupedHostingController(rootView: SettingsView(store: settings, navigation: navigation, keys: keys))
         let split = NSSplitViewController()
         split.splitView.isVertical = true
         split.splitView.dividerStyle = .thin
@@ -83,7 +82,7 @@ public final class SettingsWindowController: NSWindowController {
         sidebarItem.holdingPriority = .init(260)
         split.addSplitViewItem(sidebarItem)
         split.addSplitViewItem(NSSplitViewItem(viewController: detail))
-        split.view.setAccessibilityLabel("Settings")
+        split.splitView.setAccessibilityElement(false)
         window.contentViewController = split
         if !window.setFrameUsingName("BasilSettingsWindow") { window.center() }
         // A frame saved before a tab was added can be too narrow for all tabs.
@@ -95,6 +94,26 @@ public final class SettingsWindowController: NSWindowController {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+}
+
+/// Hosts SwiftUI without a group of its own around it: VoiceOver otherwise had to enter an unnamed
+/// group before it reached the scroll area with the settings.
+final class UngroupedHostingView<Content: View>: NSHostingView<Content> {
+    override func isAccessibilityElement() -> Bool { false }
+    override func accessibilityRole() -> NSAccessibility.Role? { nil }
+}
+
+final class UngroupedHostingController<Content: View>: NSViewController {
+    private let rootView: Content
+    init(rootView: Content) {
+        self.rootView = rootView
+        super.init(nibName: nil, bundle: nil)
+    }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    override func loadView() {
+        view = UngroupedHostingView(rootView: rootView)
+    }
 }
 
 /// Cmd+W closes the settings window. The main menu has no Close item, because Cmd+W must not
@@ -169,6 +188,29 @@ struct SettingsSidebar: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The title of the Settings section being shown, for its form's scroll area.
+    @Entry var settingsSection = ""
+}
+
+extension View {
+    /// A Settings section's form. Its scroll area is named after the section, so VoiceOver says
+    /// "Display, scroll area" instead of a bare "scroll area".
+    func settingsForm() -> some View {
+        modifier(SettingsFormStyle())
+    }
+}
+
+private struct SettingsFormStyle: ViewModifier {
+    @Environment(\.settingsSection) private var section
+
+    func body(content: Content) -> some View {
+        content
+            .formStyle(.grouped)
+            .accessibilityLabel(section)
+    }
+}
+
 /// The chosen section of Settings.
 struct SettingsView: View {
     @Bindable var store: SettingsStore
@@ -188,6 +230,7 @@ struct SettingsView: View {
 
     var body: some View {
         section(navigation.tab)
+            .environment(\.settingsSection, navigation.tab.title)
             .padding()
             .frame(minWidth: 800, maxWidth: .infinity, minHeight: 520, maxHeight: .infinity)
     }
@@ -201,7 +244,7 @@ struct SettingsView: View {
         case .navigation: NavigationSettings(store: store)
         case .search:
             if let index = SettingsWindowController.searchIndex {
-                Form { SearchIndexSettings(store: store, index: index) }.formStyle(.grouped)
+                Form { SearchIndexSettings(store: store, index: index) }.settingsForm()
             }
         case .bookmarks: BookmarkSettings(store: store)
         case .copying: CopySettings(store: store)
@@ -229,7 +272,7 @@ struct GeneralSettings: View {
                 Button("Check for Updates Now") { check() }
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 }
 
@@ -417,7 +460,7 @@ struct DisplaySettings: View {
                     .foregroundStyle(Theme.secondaryTextColor)
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 
     private var examples: String {
@@ -468,7 +511,7 @@ struct NavigationSettings: View {
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryTextColor)
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 }
 
@@ -551,7 +594,7 @@ struct CopySettings: View {
                 .foregroundStyle(Theme.secondaryTextColor)
             AdministratorHelperSettings()
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 }
 
@@ -641,7 +684,7 @@ struct EditorSettings: View {
                         .foregroundStyle(Theme.secondaryTextColor)
                 }
             }
-            .formStyle(.grouped)
+            .settingsForm()
             .frame(maxWidth: 480)
 
             VStack(alignment: .leading, spacing: 8) {
@@ -876,7 +919,7 @@ struct FeedbackSettingsView: View {
                     Section(outcome.title) { editor(outcome) }
                 }
             }
-            .formStyle(.grouped)
+            .settingsForm()
         }
     }
 
