@@ -292,7 +292,8 @@ public struct TransferOperation: QueueOperation {
             for p in summary.skipped { context.log("Skipped \(p.path)") }
             for p in summary.acceptedUnstable { context.log("Accepted while still changing: \(p.path)") }
             for p in summary.sourcesKept { context.log("Kept source \(p.path)") }
-            if summary.failed.isEmpty, summary.files + summary.directories + summary.symlinks > 0 { done += 1 }
+            if summary.failed.isEmpty,
+               summary.files + summary.directories + summary.symlinks + summary.metadataLeftOut.count > 0 { done += 1 }
             if summary.failed.isEmpty, summary.skipped.isEmpty { complete.append(source) }
             context.items(done: done, total: pairs.count)
         }

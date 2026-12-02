@@ -177,6 +177,9 @@ public struct TransferSummary: Sendable {
     public var acceptedUnstable: [VFSPath] = []
     /// Move sources that were left in place (unstable, skipped, or a folder that still has items).
     public var sourcesKept: [VFSPath] = []
+    /// Finder metadata files (.DS_Store, "._name") the destination refused to hold, left out
+    /// without asking. A move removes their sources anyway.
+    public var metadataLeftOut: [VFSPath] = []
     public var bytesRewritten: Int64 = 0
 
     public init() {}
@@ -281,12 +284,28 @@ public struct SecureCopyEngine: Sendable {
         try await monitor.checkpoint()
         switch fp.kind {
         case .file:
-            guard let r = try await attempt(source, {
+            guard let step = try await attempt(source, { () async throws -> FileStep in
                 monitor.fileStarted(source, to: destination, size: fp.size)
-                return try await transferFile(source, to: destination, mode: mode, src, dst)
+                do {
+                    return .done(try await transferFile(source, to: destination, mode: mode, src, dst))
+                } catch {
+                    if Self.isFinderMetadata(destination.name), await refusesName(error, destination, dst) {
+                        return .refused
+                    }
+                    throw error
+                }
             }) else {
                 monitor.fileFinished(skipped: true)
                 return summary.failed.append(source)
+            }
+            guard case .done(let r) = step else {
+                monitor.fileFinished(skipped: true)
+                monitor.log("Left out \(source.path): the target folder does not accept Finder's \(destination.name) files")
+                summary.metadataLeftOut.append(source)
+                if mode == .move, try await attempt(source, { try await src.remove(source) }) == nil {
+                    summary.failed.append(source)
+                }
+                return
             }
             monitor.fileFinished(skipped: r.outcome == .skipped)
             summary.add(r, source: source)
@@ -310,6 +329,34 @@ public struct SecureCopyEngine: Sendable {
                 summary.failed.append(source)
             }
         }
+    }
+
+    private enum FileStep {
+        case done(FileTransferResult)
+        /// The destination refused a Finder metadata file's name.
+        case refused
+    }
+
+    /// Finder's own metadata files: ".DS_Store" (a folder's view settings) and AppleDouble
+    /// "._name" files (another file's extended attributes on volumes without them, which the
+    /// copy engine already carries over as that file's metadata). File servers often refuse
+    /// these names (Samba's "veto files", NAS defaults): creating one gives "Permission denied",
+    /// renaming onto one "No such file or directory".
+    static func isFinderMetadata(_ name: String) -> Bool {
+        name == ".DS_Store" || (name.hasPrefix("._") && name.count > 2)
+    }
+
+    /// Whether `error` is the destination refusing to create `destination` (or its partial file
+    /// next to it) in a folder that exists, rather than a failure of the source.
+    private func refusesName(_ error: any Error, _ destination: VFSPath, _ dst: any WritableProvider) async -> Bool {
+        let path: VFSPath
+        switch error as? VFSError {
+        case .permissionDenied(let p), .notFound(let p): path = p
+        case .posix(let code, let p) where code == EACCES || code == EPERM || code == ENOENT: path = p
+        default: return false
+        }
+        guard path.location == destination.location, let parent = destination.parent, path.parent == parent else { return false }
+        return (try? await dst.fingerprint(of: parent))?.kind == .directory
     }
 
     /// Runs one step for `path`. When it fails, the monitor decides: run it again, or skip it
