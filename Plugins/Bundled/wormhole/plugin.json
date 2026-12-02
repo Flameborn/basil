@@ -1,0 +1,9 @@
+{
+  "id": "basil.wormhole",
+  "name": "Wormhole",
+  "version": "1.0",
+  "description": "Send files and folders through wormhole.app, end-to-end encrypted, and download what Wormhole links share. Not made by Wormhole; it uses the same requests as their website, which may change.",
+  "author": "Basil",
+  "main": "main.lua",
+  "permissions": ["network"]
+}

@@ -24,12 +24,28 @@ extension LuaRuntime {
     basil = {}
     for _, name in ipairs({ "command", "column", "provider", "placeholder", "operation",
                             "copy", "move", "delete", "mkdir", "rename",
-                            "announce", "navigate", "ask", "confirm", "choose",
-                            "shell", "http", "pane" }) do
+                            "announce", "navigate", "shell", "http", "pane", "sleep" }) do
       basil[name] = wrap(name)
     end
-    basil.fs = { list = wrap("list"), stat = wrap("stat"), read = wrap("read") }
+    -- Queue items running in this state, by coroutine: dialogs asked there make the item wait
+    -- for a decision, like Basil's own questions.
+    local running = setmetatable({}, { __mode = "k" })
+    for _, name in ipairs({ "ask", "confirm", "choose" }) do
+      basil[name] = function(message, second)
+        return call(name, message, second, running[coroutine.running()] or false)
+      end
+    end
+    basil.fs = { list = wrap("list"), stat = wrap("stat"), read = wrap("read"), walk = wrap("walk") }
     basil.plugin = call("info")
+    basil.crypto = { random = wrap("random"), hkdf = wrap("hkdf"), encrypt = wrap("encrypt"), decrypt = wrap("decrypt"),
+                     ece = { header = wrap("eceHeader"), encrypt = wrap("eceEncrypt"), decrypt = wrap("eceDecrypt") } }
+    basil.hash = wrap("hash")
+    basil.hmac = wrap("hmac")
+    basil.base64 = { encode = wrap("base64Encode"), decode = wrap("base64Decode") }
+    basil.hex = { encode = wrap("hexEncode"), decode = wrap("hexDecode") }
+    basil.json = { encode = wrap("jsonEncode"), decode = wrap("jsonDecode") }
+    basil.store = { get = wrap("storeGet"), set = wrap("storeSet") }
+    basil.secrets = { get = wrap("secretGet"), set = wrap("secretSet") }
 
     -- Paths are tables { place = "local", path = "/Users/me" }; items are paths with more fields.
     function basil.path(place, path)
@@ -102,7 +118,8 @@ extension LuaRuntime {
     end
 
     -- Queue items written in Lua: run(op) gets functions for progress, the log and cancelling.
-    function __basil_runOperation(run, id)
+    -- A provider's receive(target, items, op) runs the same way, with the arguments before op.
+    function __basil_runOperation(run, id, ...)
       local op = {}
       local function method(f)
         return function(a, ...)
@@ -114,7 +131,12 @@ extension LuaRuntime {
       op.log = method(function(text) return call("opLog", id, tostring(text)) end)
       op.items = method(function(done, total) return call("opItems", id, done, total) end)
       op.checkpoint = method(function() return call("opCheckpoint", id) end)
-      return run(op)
+      op.file = method(function(item) return call("opFile", id, item) end)
+      op.sent = method(function(bytes) return call("opSent", id, bytes) end)
+      local args = pack(...)
+      args[args.n + 1] = op
+      running[coroutine.running()] = id
+      return run(unpack(args, 1, args.n + 1))
     end
     """#
 }

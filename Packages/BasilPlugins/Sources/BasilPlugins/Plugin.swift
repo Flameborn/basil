@@ -19,6 +19,10 @@ public final class Plugin: @unchecked Sendable {
     nonisolated(unsafe) let commands: CommandRegistry
     private(set) var runtime: LuaRuntime!
     let onLog: @Sendable (String) -> Void
+    let store: PluginStore
+    let secrets: PluginSecrets
+    /// basil.http's session: one per plugin, so connections are reused.
+    let session = URLSession(configuration: .ephemeral)
 
     struct State {
         var places: [String: ProviderLocation] = ["local": .local]
@@ -29,18 +33,26 @@ public final class Plugin: @unchecked Sendable {
         var placeholders: [String] = []
         var kinds: [OperationKind] = []
         var contexts: [Int: OperationContext] = [:]
+        /// The copy monitors of `receive` calls, by their operation context's id.
+        var monitors: [Int: ReceiveMonitor] = [:]
         var next = 1
     }
     let state = Mutex(State())
 
     static let functions = ["info", "log", "module", "command", "column", "provider", "placeholder", "operation",
                             "copy", "move", "delete", "mkdir", "rename", "announce", "navigate", "pane",
-                            "ask", "confirm", "choose", "list", "stat", "read", "shell", "http",
-                            "opProgress", "opLog", "opItems", "opCheckpoint"]
+                            "ask", "confirm", "choose", "list", "stat", "read", "walk", "shell", "http",
+                            "opProgress", "opLog", "opItems", "opCheckpoint", "opFile", "opSent",
+                            "random", "hkdf", "encrypt", "decrypt", "eceHeader", "eceEncrypt", "eceDecrypt",
+                            "hash", "hmac", "base64Encode", "base64Decode", "hexEncode", "hexDecode",
+                            "jsonEncode", "jsonDecode", "storeGet", "storeSet", "secretGet", "secretSet", "sleep"]
 
     init(manifest: PluginManifest, folder: URL, granted: Set<PluginPermission>, registry: ProviderRegistry,
-         commands: CommandRegistry, host: (any PluginHost)?, log: @escaping @Sendable (String) -> Void) throws {
+         commands: CommandRegistry, host: (any PluginHost)?, dataFolder: URL, secrets: any SecretStore,
+         log: @escaping @Sendable (String) -> Void) throws {
         self.manifest = manifest
+        store = PluginStore(file: dataFolder.appendingPathComponent(manifest.id + ".json"))
+        self.secrets = PluginSecrets(store: secrets, prefix: manifest.id + "/")
         self.folder = folder
         self.granted = granted
         self.registry = registry
@@ -74,6 +86,7 @@ public final class Plugin: @unchecked Sendable {
         for name in s.placeholders { MultiRenamePlaceholders.unregister(name) }
         for kind in s.kinds { OperationKindCatalog.unregister(kind) }
         state.withLock { $0 = State() }
+        session.invalidateAndCancel()
         runtime.close()
         host?.pluginsChanged()
     }
@@ -196,11 +209,41 @@ public final class Plugin: @unchecked Sendable {
             return onMain { host in host.navigate(to: path) }
         case "pane": return pane(first.string ?? "active")
         case "ask", "confirm", "choose": return dialog(name, a)
-        case "list", "stat", "read": return files(name, a)
+        case "list", "stat", "read", "walk": return files(name, a)
         case "shell": return shell(a)
         case "http": return http(first)
-        case "opProgress", "opLog", "opItems", "opCheckpoint": return operationCall(name, a)
-        default: return .failure("basil.\(name) is not available")
+        case "opProgress", "opLog", "opItems", "opCheckpoint", "opFile", "opSent": return operationCall(name, a)
+        case "sleep":
+            guard let seconds = first.number, seconds >= 0, seconds <= 3600 else {
+                return .failure("basil.sleep needs a number of seconds (at most 3600)")
+            }
+            return .wait {
+                try? await Task.sleep(for: .seconds(seconds))
+                return .values([])
+            }
+        case "storeGet":
+            guard let key = first.string else { return .failure("basil.store.get needs a key") }
+            return .values([store.get(key)])
+        case "storeSet":
+            guard let key = first.string else { return .failure("basil.store.set needs a key") }
+            do { try store.set(key, a.count > 1 ? a[1] : .nil) } catch let error as PluginBytes.Problem {
+                return .failure(error.message)
+            } catch {
+                return .failure(error.localizedDescription)
+            }
+            return .values([])
+        case "secretGet":
+            guard let key = first.string, !key.isEmpty else { return .failure("basil.secrets.get needs a name") }
+            return .values([secrets.get(key).map(LuaValue.string) ?? .nil])
+        case "secretSet":
+            guard let key = first.string, !key.isEmpty else { return .failure("basil.secrets.set needs a name") }
+            let value = a.count > 1 ? a[1] : .nil
+            guard value.isNil || value.string != nil else { return .failure("basil.secrets.set keeps text only") }
+            secrets.set(key, value.string)
+            return .values([])
+        default:
+            if let result = PluginBytes.handle(name, a) { return result }
+            return .failure("basil.\(name) is not available")
         }
     }
 
@@ -352,7 +395,9 @@ public final class Plugin: @unchecked Sendable {
         }
         let location = ProviderLocation(provider: ProviderID(scoped(id)))
         let provider = LuaProvider(location: location, title: title, plugin: self, list: list,
-                                   read: spec["read"].function, item: spec["item"].function)
+                                   read: spec["read"].function, item: spec["item"].function,
+                                   receive: spec["receive"].function, remove: spec["remove"].function,
+                                   link: spec["link"].function, caveats: spec["caveats"].list.compactMap(\.string))
         registry.register(provider)
         state.withLock { $0.providers.append(location) }
         return .values([.string(token(location))])
@@ -428,6 +473,16 @@ public final class Plugin: @unchecked Sendable {
             context.log(rest.first?.string ?? "")
         case "opItems":
             context.items(done: Int(rest.first?.number ?? 0), total: Int((rest.count > 1 ? rest[1] : .nil).number ?? 0))
+        case "opFile", "opSent":
+            guard let monitor = state.withLock({ $0.monitors[id] }) else {
+                return .failure("op:\(name == "opFile" ? "file" : "sent") works only while files are received")
+            }
+            if name == "opFile" {
+                guard let source = path(rest.first ?? .nil) else { return .failure("op:file needs the item being sent") }
+                monitor.start(source, size: Int64(rest.first?["size"].number ?? 0))
+            } else {
+                monitor.sent(Int64(rest.first?.number ?? 0))
+            }
         default:
             return .wait {
                 do {
@@ -455,8 +510,16 @@ public final class Plugin: @unchecked Sendable {
             guard !options.isEmpty else { return .failure("basil.choose needs a list of options") }
             request = .choose(plugin: manifest.name, message: message, options: options)
         }
+        let context = (a.count > 2 ? a[2] : .nil).number.flatMap { id in state.withLock { $0.contexts[Int(id)] } }
         return .wait { @Sendable [weak self] in
-            switch await Self.ask(self, request) {
+            let answer: PluginDialogAnswer?
+            if let context {
+                let plugin = self
+                answer = await context.waitForUser(message) { await Self.ask(plugin, request) }
+            } else {
+                answer = await Self.ask(self, request)
+            }
+            switch answer {
             case .text(let text): return .values([.string(text)])
             case .confirmed: return .values([.bool(true)])
             case .chosen(let index): return .values([.number(Double(index + 1))])
@@ -475,7 +538,11 @@ public final class Plugin: @unchecked Sendable {
 
     private func files(_ name: String, _ a: [LuaValue]) -> APIResult {
         guard let path = path(a.first ?? .nil) else { return .failure("basil.fs.\(name) needs a path") }
-        let limit = Int((a.count > 1 ? a[1] : .nil).number ?? Double(16 << 20))
+        // read(path, max) or read(path, { offset =, length = })
+        let options = a.count > 1 ? a[1] : .nil
+        let offset = Int64(max(0, options["offset"].number ?? 0))
+        let limit = Int(options.number ?? options["length"].number ?? Double(16 << 20))
+        guard limit >= 0, limit <= 256 << 20 else { return .failure("basil.fs.read reads at most 256 MB at once") }
         let registry = registry
         return .wait { @Sendable [weak self] in
             guard let self else { return .failure("plugin turned off") }
@@ -490,6 +557,8 @@ public final class Plugin: @unchecked Sendable {
                     do { return .values([self.value(try await provider.item(at: path))]) } catch VFSError.notFound {
                         return .values([.nil])
                     }
+                case "walk":
+                    return .values([.array(try await self.walk(path, provider))])
                 default:
                     guard let readable = provider as? any WritableProvider else {
                         return .failure("\(path.name) cannot be read")
@@ -497,7 +566,7 @@ public final class Plugin: @unchecked Sendable {
                     let file = try await readable.openForReading(path, bypassCache: false)
                     var data = Data()
                     while data.count < limit {
-                        let chunk = try await file.read(at: Int64(data.count), count: min(1 << 20, limit - data.count))
+                        let chunk = try await file.read(at: offset + Int64(data.count), count: min(1 << 20, limit - data.count))
                         if chunk.isEmpty { break }
                         data += chunk
                     }
@@ -508,6 +577,34 @@ public final class Plugin: @unchecked Sendable {
                 return .failure(Self.describe(error))
             }
         }
+    }
+
+    /// basil.fs.walk: the item and everything below it (links not followed), each with
+    /// `relative`: its path from the item's folder ("Photos/2024/a.jpg"). Folders come before
+    /// what they hold.
+    private func walk(_ top: VFSPath, _ provider: any FileSystemProvider) async throws -> [LuaValue] {
+        var result: [LuaValue] = []
+        func add(_ item: FileItem, _ relative: String) {
+            guard case .table(var t) = value(item) else { return }
+            t[.string("relative")] = .string(relative)
+            result.append(.table(t))
+        }
+        let item = try await provider.item(at: top)
+        add(item, top.name)
+        guard item.kind == .directory else { return result }
+        var pending: [(VFSPath, String)] = [(top, top.name)]
+        while !pending.isEmpty {
+            let (folder, relative) = pending.removeFirst()
+            var children: [FileItem] = []
+            for try await batch in provider.list(folder) { children += batch }
+            children.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            for child in children {
+                let childRelative = relative + "/" + child.name
+                add(child, childRelative)
+                if child.kind == .directory { pending.append((child.path, childRelative)) }
+            }
+        }
+        return result
     }
 
     // MARK: Shell and network (permissions)
@@ -572,9 +669,10 @@ public final class Plugin: @unchecked Sendable {
         request.httpBody = spec["body"].data
         request.timeoutInterval = spec["timeout"].number ?? 60
         let prepared = request
+        let session = session
         return .wait {
             do {
-                let (data, response) = try await URLSession(configuration: .ephemeral).data(for: prepared)
+                let (data, response) = try await session.data(for: prepared)
                 let http = response as? HTTPURLResponse
                 var headers: [String: LuaValue] = [:]
                 for (name, value) in http?.allHeaderFields ?? [:] {

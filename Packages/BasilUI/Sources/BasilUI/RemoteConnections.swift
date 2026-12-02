@@ -396,11 +396,15 @@ extension MainWindowController {
         }
     }
 
-    /// Panes showing a remote folder reread after an operation: remote folders are not watched.
+    /// Panes showing a remote folder, or a plugin's folders, reread after an operation: those
+    /// folders are not watched.
     func rereadRemotePanes() {
         for pane in [left, right] where !pane.model.isLoading {
             let location = pane.model.directory.outermostContainer.location
-            if (try? providers.provider(for: location)) is any ConnectedProvider {
+            guard let provider = try? providers.provider(for: location) else { continue }
+            let unwatched = location.container == nil && Listings.info(location) == nil && location != .local
+                && !provider.capabilities.contains(.watch)
+            if provider is any ConnectedProvider || unwatched {
                 pane.model.reload(cursor: pane.cursorPath)
             }
         }

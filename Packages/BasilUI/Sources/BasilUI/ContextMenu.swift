@@ -171,7 +171,9 @@ extension MainWindowController {
             var links: [String] = []
             for item in items {
                 do {
-                    links.append(try await provider.sharedLink(for: item.path, lifetime: lifetime).absoluteString)
+                    // Items sharing one link (files of one upload) give it once.
+                    let link = try await provider.sharedLink(for: item.path, lifetime: lifetime).absoluteString
+                    if !links.contains(link) { links.append(link) }
                 } catch {
                     slow.cancel()
                     return pane.report(PaneViewController.describe(error))

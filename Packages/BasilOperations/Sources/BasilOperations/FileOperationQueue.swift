@@ -224,6 +224,8 @@ public final class FileOperationQueue {
     /// Shows a prompt to the user and returns the answer. Without a handler, conflicts are
     /// skipped, a changing source is skipped and a failed item fails the operation.
     @ObservationIgnored public var promptHandler: ((QueueItem, QueuePrompt) async -> QueuePromptAnswer)?
+    /// A question an operation asked its own way (`OperationContext.waitForUser`) was answered.
+    @ObservationIgnored public var questionAnswered: ((QueueItem) -> Void)?
     /// Called when an item waiting for a decision is cancelled or removed: the UI closes the
     /// question as if Cancel was chosen, so the operation can stop.
     @ObservationIgnored public var promptCancelHandler: ((QueueItem) -> Void)?
@@ -313,6 +315,19 @@ public final class FileOperationQueue {
                    total: item.itemsTotal, reason: reason)
     }
 
+    /// An operation asks something its own way (a plugin's dialog): with a question the item
+    /// shows as waiting for a decision, like `ask`; with nil the answer came.
+    func waiting(_ question: String?, for item: QueueItem) {
+        if let question {
+            item.isWaitingForDecision = true
+            item.log.append("Waiting for a decision: \(question)")
+            onEvent?(event(.needsDecision, item, reason: question))
+        } else {
+            item.isWaitingForDecision = false
+            questionAnswered?(item)
+        }
+    }
+
     /// Called by a running operation (through its context) to ask the user something.
     func ask(_ prompt: QueuePrompt, for item: QueueItem) async -> QueuePromptAnswer {
         item.isWaitingForDecision = true
@@ -367,10 +382,12 @@ public final class FileOperationQueue {
 
     private func run(_ item: QueueItem) async {
         let (updates, sink) = AsyncStream.makeStream(of: OperationContext.Update.self, bufferingPolicy: .unbounded)
-        let context = OperationContext(gate: item.gate, sink: sink) { [weak self] prompt in
+        let context = OperationContext(gate: item.gate, sink: sink, asker: { [weak self] prompt in
             guard let self else { return nil }
             return await self.ask(prompt, for: item)
-        }
+        }, waiter: { [weak self] question in
+            self?.waiting(question, for: item)
+        })
         let operation = item.operation
         let consumer = Task { @MainActor in
             for await update in updates { self.apply(update, to: item) }
@@ -430,6 +447,7 @@ public final class OperationContext: Sendable {
     private let gate: PauseGate
     private let sink: AsyncStream<Update>.Continuation
     private let asker: @Sendable (QueuePrompt) async -> QueuePromptAnswer?
+    private let waiter: @Sendable @MainActor (String?) -> Void
     private let lastProgress = Mutex<ContinuousClock.Instant?>(nil)
     private let lastTransfer = Mutex<ContinuousClock.Instant?>(nil)
     private let started = ContinuousClock.now
@@ -438,10 +456,23 @@ public final class OperationContext: Sendable {
     private static let progressInterval: Duration = .milliseconds(100)
 
     init(gate: PauseGate, sink: AsyncStream<Update>.Continuation,
-         asker: @escaping @Sendable (QueuePrompt) async -> QueuePromptAnswer? = { _ in nil }) {
+         asker: @escaping @Sendable (QueuePrompt) async -> QueuePromptAnswer? = { _ in nil },
+         waiter: @escaping @Sendable @MainActor (String?) -> Void = { _ in }) {
         self.gate = gate
         self.sink = sink
         self.asker = asker
+        self.waiter = waiter
+    }
+
+    /// Runs `body`, a question asked some other way than `ask` (a plugin's dialog), with the
+    /// item shown as waiting for a decision, so the progress window does not open over it.
+    public func waitForUser<T: Sendable>(_ question: String, _ body: @Sendable () async -> T) async -> T {
+        let start = ContinuousClock.now
+        await waiter(question)
+        let answer = await body()
+        await waiter(nil)
+        addWaited(since: start)
+        return answer
     }
 
     /// Asks the user (the queue item shows as waiting for a decision meanwhile). Nil when the

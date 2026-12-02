@@ -213,6 +213,7 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
             progressWindow.promptAnswered(for: item)
             return answer
         }
+        queue.questionAnswered = { [weak self] item in self?.progressWindow.promptAnswered(for: item) }
         queue.promptCancelHandler = { [weak self] item in
             guard let open = self?.openPrompts[ObjectIdentifier(item)] else { return }
             open.window.endSheet(open.alert.window, returnCode: .abort)

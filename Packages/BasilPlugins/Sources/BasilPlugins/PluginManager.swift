@@ -32,12 +32,19 @@ public final class PluginManager {
     @ObservationIgnored public weak var host: (any PluginHost)?
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private var loaded: [String: Plugin] = [:]
+    /// Where basil.store keeps each plugin's values ("Plugin Data" next to the Plugins folder).
+    public let dataFolder: URL
+    /// Where basil.secrets keeps text (the Keychain; tests: memory).
+    @ObservationIgnored let secrets: any SecretStore
 
-    public init(folder: URL, registry: ProviderRegistry, commands: CommandRegistry, settings: SettingsStore) {
+    public init(folder: URL, registry: ProviderRegistry, commands: CommandRegistry, settings: SettingsStore,
+                secrets: any SecretStore = Keychain.pluginSecrets) {
         self.folder = folder
         self.registry = registry
         self.commands = commands
         self.settings = settings
+        self.secrets = secrets
+        dataFolder = folder.deletingLastPathComponent().appendingPathComponent("Plugin Data", isDirectory: true)
     }
 
     /// The default folder: ~/Library/Application Support/Basil/Plugins.
@@ -49,15 +56,24 @@ public final class PluginManager {
     /// copy an example out of it to try it.
     public static let examplesFolderName = "Examples"
 
-    /// Puts the plugin guide (README.md) and the example plugins (Examples) from `bundled` (the
-    /// app's Plugins resource) into the Plugins folder, so plugin authors have them without
-    /// Basil's sources. Copies that differ from the bundled ones (an older Basil's, or edited) are
-    /// replaced; plugins of the user are never touched.
+    /// The folder of the app's Plugins resource holding the plugins Basil comes with. Each is
+    /// copied into the Plugins folder under its own folder name and is off until turned on.
+    public static let bundledFolderName = "Bundled"
+
+    /// Puts the plugin guide (README.md), the example plugins (Examples) and the plugins Basil
+    /// comes with (each folder of Bundled) from `bundled` (the app's Plugins resource) into the
+    /// Plugins folder, so plugin authors have them without Basil's sources. Copies that differ
+    /// from the bundled ones (an older Basil's, or edited) are replaced; other plugins of the
+    /// user are never touched.
     public static func installDocumentation(from bundled: URL, into folder: URL) {
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        for name in ["README.md", examplesFolderName] {
-            let source = bundled.appendingPathComponent(name)
+        var pairs = ["README.md", examplesFolderName].map { (bundled.appendingPathComponent($0), $0) }
+        let plugins = bundled.appendingPathComponent(bundledFolderName)
+        for name in ((try? fm.contentsOfDirectory(atPath: plugins.path)) ?? []).sorted() where !name.hasPrefix(".") {
+            pairs.append((plugins.appendingPathComponent(name), name))
+        }
+        for (source, name) in pairs {
             let target = folder.appendingPathComponent(name)
             guard fm.fileExists(atPath: source.path), !sameContents(source, target) else { continue }
             let partial = folder.appendingPathComponent(".basil-partial-\(UUID().uuidString)-\(name)")
@@ -195,7 +211,7 @@ public final class PluginManager {
         let granted = entry.granted.intersection(manifest.wanted)
         do {
             let plugin = try Plugin(manifest: manifest, folder: entry.folder, granted: granted, registry: registry,
-                                    commands: commands, host: host) { [weak self] line in
+                                    commands: commands, host: host, dataFolder: dataFolder, secrets: secrets) { [weak self] line in
                 Task { @MainActor in self?.append(line, to: id) }
             }
             loaded[id] = plugin

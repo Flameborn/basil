@@ -4,7 +4,7 @@ Basil plugins are written in Lua and run in LuaJIT 2.1. Write them against Lua 5
 
 ## Where plugins live
 
-Each plugin is a folder in `~/Library/Application Support/Basil/Plugins`. Basil keeps this guide there as `README.md`, and the example plugins in its `Examples` folder (never loaded as plugins); both are replaced with Basil's own copies at launch, so make changes in a copy. Settings > Plugins has Open Plugins Folder, lists every plugin found there, and turns each one on or off. A new plugin is off until you turn it on. Changes to a plugin's files take effect with Reload Plugin.
+Each plugin is a folder in `~/Library/Application Support/Basil/Plugins`. Basil keeps this guide there as `README.md`, the example plugins in its `Examples` folder (never loaded as plugins), and the plugins Basil comes with (such as `wormhole`) in their own folders; all of them are replaced with Basil's own copies at launch, so make changes in a copy with another folder name and id. Settings > Plugins has Open Plugins Folder, lists every plugin found there, and turns each one on or off. A new plugin is off until you turn it on. Changes to a plugin's files take effect with Reload Plugin.
 
 A plugin folder holds:
 
@@ -48,7 +48,7 @@ Helpers: `basil.path(place, path)` (or `basil.path("/abs/local/path")`), `basil.
 
 ## Functions
 
-Functions that wait (dialogs, files, the shell, the network, Basil's operations) can be called from commands, columns, providers and operations; the plugin's code waits for the answer without holding up Basil. They cannot be used inside coroutines the plugin makes itself, or in Multi-Rename placeholders. A function that fails raises a Lua error; use `pcall` to handle it.
+Functions that wait (dialogs, files, the shell, the network, `basil.sleep`, Basil's operations) can be called from commands, columns, providers and operations; the plugin's code waits for the answer without holding up Basil. They cannot be used inside coroutines the plugin makes itself, or in Multi-Rename placeholders. A function that fails raises a Lua error; use `pcall` to handle it.
 
 ### Commands
 
@@ -84,6 +84,9 @@ Users can change or remove the keys in Settings > Keys.
 - `basil.fs.list(path)`: the items of a folder.
 - `basil.fs.stat(path)`: one item, or nil when there is nothing there.
 - `basil.fs.read(path, max)`: a file's contents as a string (at most `max` bytes, 16 MB by default).
+- `basil.fs.read(path, { offset = 1048576, length = 65536 })`: part of a file (at most 256 MB at once). The answer is shorter only at the end of the file.
+- `basil.fs.walk(path)`: the item and everything below it, folders before what they hold, links not followed. Each item also has `relative`, its path from the item's folder: walking `/Users/me/Photos` gives `Photos`, `Photos/a.jpg`, `Photos/2024`, `Photos/2024/b.jpg`.
+- `basil.sleep(seconds)`: waits (for retrying, or for polling a server).
 
 ### Changing files
 
@@ -139,7 +142,44 @@ local place = basil.provider{
 basil.command{ id = "open", title = "Open My Notes", run = function() basil.navigate(basil.path(place, "/")) end }
 ```
 
-Providers are read only for now.
+`read` is called with the path, an offset and a length, and answers those bytes (fewer only at the end of the file). It may also answer the whole file every time: Basil then keeps it and serves the other ranges from it.
+
+A provider that takes files in, like an upload service, adds these functions:
+
+```lua
+basil.provider{
+  id = "uploads", title = "My uploads",
+  list = function(path) ... end,
+  read = function(path, offset, length) ... end,
+  receive = function(target, items, op)       -- F5 / F6 into the provider
+    for _, top in ipairs(items) do
+      for _, item in ipairs(basil.fs.walk(top)) do
+        if item.kind == "file" then
+          op:file(item)                         -- the progress window shows this file
+          local offset = 0
+          while offset < item.size do
+            local data = basil.fs.read(item, { offset = offset, length = 1048576 })
+            -- send data
+            offset = offset + #data
+            op:sent(offset)                     -- bytes of this file sent so far
+            op:checkpoint()
+          end
+        end
+      end
+    end
+  end,
+  remove = function(path) end,                 -- F8: a file, or a folder with everything in it
+  link = function(path) return "https://..." end,   -- Copy Link
+  caveats = { "Uploads are read once; changes made while sending are not seen." },
+}
+```
+
+- `receive(target, items, op)` gets everything one F5 or F6 copies into the folder `target`, at once, as a queue item: `items` are the selected files and folders, wherever they are (read them with `basil.fs`). `op` has the operation functions (`progress`, `log`, `items`, `checkpoint`) and `op:file(item)` and `op:sent(bytes)`, which drive the progress window's file, total, speed and time left. Raise an error to fail the copy. Questions asked here (or in a `basil.operation`) with `basil.ask`, `basil.confirm` or `basil.choose` show the queue item as waiting for a decision, like Basil's own questions. In secure copy mode Basil compares the items before and after: when one changed while it was sent, the copy fails with its name, and a move keeps its sources. A move deletes the sources after `receive` returns.
+- `remove(path)` deletes a file or a whole folder in one call (F8 and Shift+F8; there is no Trash). Without it, nothing can be deleted.
+- `link(path)` answers an address for Files > Copy Link. Items with the same link are copied once.
+- `caveats` are sentences the queue log shows as "Not guaranteed: ..." on copies into the provider in secure mode.
+
+Other changes (new folders, renames) are not possible in a plugin's provider yet. Errors raised with `error("Sentence.", 0)` are shown as they are; others get the file and line in front.
 
 ### Multi-Rename placeholders
 
@@ -149,14 +189,37 @@ basil.placeholder{ name = "Upper", title = "Name in capitals", value = function(
 
 `[=Upper]` in a Multi-Rename mask uses it. The function must answer at once and cannot use functions that wait.
 
+### Keeping data
+
+- `basil.store.get(key)`, `basil.store.set(key, value)`: values that last between launches (numbers, strings, booleans and tables of them), kept as JSON in `~/Library/Application Support/Basil/Plugin Data/<plugin id>.json`. `nil` removes a key.
+- `basil.secrets.get(name)`, `basil.secrets.set(name, text)`: text kept in the Keychain, for passwords, tokens and keys. `nil` removes it.
+
+### Bytes, ciphers and encodings
+
+Lua strings hold any bytes. These run in Swift, so they are fast on large data:
+
+- `basil.hash(algorithm, data)`: `"md5"`, `"sha1"`, `"sha256"`, `"sha384"` or `"sha512"`, as lowercase hex; `basil.hash(algorithm, data, { binary = true })` gives the raw bytes.
+- `basil.hmac(algorithm, key, data)`, the same way.
+- `basil.base64.encode(data)`, `basil.base64.encode(data, { url = true })` (URL-safe, without `=`; `padding = true` keeps them), `basil.base64.decode(text)` (either alphabet, with or without `=`).
+- `basil.hex.encode(data)`, `basil.hex.decode(text)`.
+- `basil.json.encode(value)`, `basil.json.decode(text)`. A table with only the keys 1 to n is an array, other tables are objects, an empty table is `{}`. JSON `null` reads as nil.
+- `basil.crypto.random(count)`: random bytes from the system.
+- `basil.crypto.hkdf{ key =, salt =, info =, length = 32, hash = "sha256" }`: HKDF (RFC 5869).
+- `basil.crypto.encrypt{ cipher = "aes-gcm", key =, nonce =, data =, aad = }`: AES-GCM with a 16, 24 or 32-byte key and a nonce of 12 bytes or more; the answer is the ciphertext followed by the 16-byte tag. `basil.crypto.decrypt{ ... }` takes the same fields and raises an error when the key is wrong or the data was changed.
+- `basil.crypto.ece`: Encrypted Content-Encoding (RFC 8188, `aes128gcm`), the record format of Web Push and of several file sharing services. `header{ salt =, recordSize = 4096 }` gives the 21-byte header. `encrypt{ key =, salt =, recordSize =, record = 0, data =, final = false }` encrypts records `record`, `record + 1`, and so on: `data` is a multiple of `recordSize - 17` bytes, except with `final = true`, where the last record may be shorter and gets the end mark. `decrypt{ ... }` takes whole records the same way (the last one may be shorter with `final = true`), so any range of records can be decrypted on its own.
+
 ### Shell and network (with permission)
 
 - `basil.shell(command, { cwd = path, input = text })`: runs `/bin/sh -c command`; answers `{ status = 0, output = "..." }` (standard output and errors together). `cwd` must be on this Mac or a mounted share.
-- `basil.http{ url = "https://...", method = "POST", headers = { ... }, body = "...", timeout = 60 }`: answers `{ status = 200, headers = { ... }, body = "..." }`.
+- `basil.http{ url = "https://...", method = "POST", headers = { ... }, body = "...", timeout = 60 }`: answers `{ status = 200, headers = { ... }, body = "..." }` (header names in lowercase). Bodies may be any bytes. A plugin's requests share one connection pool, so calls to the same server reuse their connection.
 
 ### Modules
 
 `require("util")` loads `util.lua` from the plugin's folder, `require("lib.text")` loads `lib/text.lua`. `basil.plugin` has the plugin's `id`, `name`, `version` and `folder`.
+
+## Plugins Basil comes with
+
+- **Wormhole** (`wormhole`, network permission): a place for wormhole.app, in Net > Wormhole. Its top folder lists your Wormhole rooms, with an Expires column. Copying files or folders into it (F5) sends them as one new end-to-end encrypted room; Basil asks how long the link works and how many downloads it allows. Copy Link on a room gives its link. Net > Open Wormhole Link... adds a room someone shared, and copying out of a room downloads its files. F8 deletes a room you sent, and only removes one opened from a link from your list. Rooms up to 5.5 GB are sent (Wormhole keeps larger ones only peer to peer, while the sender's browser page is open). Wormhole has no public API: the plugin uses the requests of their website, which may change. It is a good example of `receive`, ranged `read`, `remove`, `link`, `basil.store`, `basil.secrets` and `basil.crypto`.
 
 ## Examples
 

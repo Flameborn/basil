@@ -35,8 +35,11 @@ final class FakeHost: PluginHost, WorkspaceContext {
     func delete(_ items: [VFSPath], toTrash: Bool) { deleted.append((items, toTrash)) }
     func makeDirectory(_ path: VFSPath) { made.append(path) }
     func rename(_ path: VFSPath, to name: String) { renamed.append((path, name)) }
+    /// Whether the running queue item showed as waiting for a decision when each dialog was asked.
+    var waitingWhenAsked: [Bool] = []
     func ask(_ dialog: PluginDialog) async -> PluginDialogAnswer {
         asked.append(dialog)
+        waitingWhenAsked.append(queue.items.contains { $0.isWaitingForDecision })
         return answers.isEmpty ? .cancelled : answers.removeFirst()
     }
     func pluginsChanged() { changes += 1 }
@@ -63,6 +66,7 @@ struct Setup {
     let folder: URL
     let registry = ProviderRegistry()
     let commands = CommandRegistry()
+    let secrets = MemorySecretStore()
     let settings: SettingsStore
     let manager: PluginManager
     let host: FakeHost
@@ -77,7 +81,8 @@ struct Setup {
         registry.register(LocalProvider())
         let defaults = UserDefaults(suiteName: leftovers.suite)!
         settings = SettingsStore(defaults: defaults)
-        manager = PluginManager(folder: folder, registry: registry, commands: commands, settings: settings)
+        manager = PluginManager(folder: folder, registry: registry, commands: commands, settings: settings,
+                                secrets: secrets)
         host = FakeHost(folder: .local(root.path))
         manager.host = host
     }
@@ -434,6 +439,9 @@ struct Setup {
         try fm.createDirectory(at: example, withIntermediateDirectories: true)
         try Data("# Guide 2".utf8).write(to: bundled.appendingPathComponent("README.md"))
         try Data(#"{"id":"x.hello","name":"Hello","version":"1"}"#.utf8).write(to: example.appendingPathComponent("plugin.json"))
+        let shipped = bundled.appendingPathComponent("Bundled/shipped")
+        try fm.createDirectory(at: shipped, withIntermediateDirectories: true)
+        try Data(#"{"id":"x.shipped","name":"Shipped","version":"1"}"#.utf8).write(to: shipped.appendingPathComponent("plugin.json"))
         let plugins = root.appendingPathComponent("Plugins")
         let mine = plugins.appendingPathComponent("mine")
         try fm.createDirectory(at: mine, withIntermediateDirectories: true)
@@ -454,6 +462,9 @@ struct Setup {
         let manager = PluginManager(folder: plugins, registry: ProviderRegistry(), commands: CommandRegistry(),
                                     settings: SettingsStore(defaults: UserDefaults(suiteName: root.appendingPathComponent("defaults").path)!))
         manager.scan()
-        #expect(manager.entries.map(\.id) == ["x.mine"])
+        // Bundled plugins are listed (and off); examples are not.
+        #expect(manager.entries.map(\.id) == ["x.mine", "x.shipped"])
+        #expect(manager.entries.allSatisfy { !$0.isEnabled })
+        #expect(!fm.fileExists(atPath: plugins.appendingPathComponent("Bundled").path))
     }
 }

@@ -147,6 +147,9 @@ public protocol WritableProvider: FileSystemProvider {
     /// leaves the old file as it was, and the engine never removes it. Nil (the default): the
     /// engine writes a partial file and renames it into place.
     func createFileInPlace(_ path: VFSPath, replacing: Bool) async throws -> (any WritableFile)?
+    /// True when `remove` takes a folder with everything in it in one call (a plugin's share of
+    /// several files). Deleting then hands it the folder instead of emptying it file by file.
+    var removesFolderTrees: Bool { get }
 }
 
 extension WritableProvider {
@@ -156,6 +159,7 @@ extension WritableProvider {
     public func createFile(_ path: VFSPath, expectedSize: Int64?) async throws -> any WritableFile { try await createFile(path) }
     public var destinationCaveats: [String] { [] }
     public func createFileInPlace(_ path: VFSPath, replacing: Bool) async throws -> (any WritableFile)? { nil }
+    public var removesFolderTrees: Bool { false }
     public func trash(_ path: VFSPath) async throws { throw VFSError.unsupported("moving to the Trash") }
     public func canTrash(_ path: VFSPath) -> Bool { capabilities.contains(.trash) }
 }

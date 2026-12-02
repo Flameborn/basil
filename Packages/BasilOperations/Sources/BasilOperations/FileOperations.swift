@@ -214,6 +214,9 @@ public struct TransferOperation: QueueOperation {
     /// inside them failed or was skipped).
     func transferAll(_ context: OperationContext) async throws -> [VFSPath] {
         let dst = try registry.writableProvider(for: target.location)
+        if !duplicate, let receiver = dst as? any ReceivingProvider, receiver.receives(into: target) {
+            return try await receiveAll(receiver, context)
+        }
         let targetKind = duplicate ? nil : try? await dst.fingerprint(of: target).kind
         var pairs: [(VFSPath, VFSPath)]
         if duplicate {
@@ -746,6 +749,9 @@ public struct DeleteOperation: QueueOperation {
     func removeTree(_ path: VFSPath, _ errors: ItemErrorPolicy, _ context: OperationContext) async throws -> Bool {
         try await context.checkpoint()
         let provider = try registry.writableProvider(for: path.location)
+        if provider.removesFolderTrees {
+            return try await errors.run(path) { try await provider.remove(path) }
+        }
         var children: [FileItem] = []
         guard try await errors.run(path, {
             children = []
