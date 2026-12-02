@@ -315,5 +315,15 @@ extension MainWindowController {
     public func performFromMenu(_ id: CommandID) {
         guard commands.perform(id, in: self) else { return }
         quickLook.paneChanged(activePane)
+        // A sheet opened from a menu takes the focus while VoiceOver is still leaving the menu
+        // bar; VoiceOver then lands on the dialog itself and not on the focused control. Saying
+        // the focus again once the sheet is up puts it on the control.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuFocusDelay) {
+            guard let focused = NSApp.accessibilityFocusedUIElement else { return }
+            NSAccessibility.post(element: focused, notification: .focusedUIElementChanged)
+        }
     }
+
+    /// Measured by ear with VoiceOver: 0.2 and 0.3 s were too short.
+    private static let menuFocusDelay = 0.5
 }
