@@ -14,10 +14,6 @@ on:
     types: [opened, edited, reopened, synchronize, labeled, unlabeled, closed]
     branches: [master]
 
-concurrency:
-  group: changelog-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
-
 jobs:
   check:
     if: github.event.action != 'closed'
@@ -37,30 +33,30 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    concurrency:
-      group: changelog-record
-      cancel-in-progress: false
+    # No concurrency group here: GitHub keeps only one pending run per group and cancels the
+    # others, which would drop entries when several pull requests are merged at once. Runs that
+    # race each other start again from the newest master instead.
     steps:
       - uses: actions/checkout@v4
         with:
           ref: master
-          fetch-depth: 0
       - name: Add the entries to docs/changelog.md
         env:
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          python3 scripts/changelog-pr.py --event "$GITHUB_EVENT_PATH"
-          if git diff --quiet -- docs/changelog.md; then
-            echo "Nothing to commit."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "Changelog for pull request #$NUMBER" -- docs/changelog.md
-          for attempt in 1 2 3 4 5; do
+          for attempt in 1 2 3 4 5 6; do
+            git fetch -q origin master
+            git reset -q --hard origin/master
+            python3 scripts/changelog-pr.py --event "$GITHUB_EVENT_PATH"
+            if git diff --quiet -- docs/changelog.md; then
+              echo "Nothing to commit."
+              exit 0
+            fi
+            git commit -q -m "Changelog for pull request #$NUMBER" -- docs/changelog.md
             if git push -q origin HEAD:master; then exit 0; fi
-            sleep $((attempt * 3))
-            git pull -q --rebase origin master
+            sleep $((attempt * 2 + RANDOM % 5))
           done
           echo "Could not push the changelog entry." >&2
           exit 1
