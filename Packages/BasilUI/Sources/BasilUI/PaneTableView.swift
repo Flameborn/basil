@@ -297,6 +297,18 @@ final class PaneTableView: NSTableView {
         }
     }
 
+    /// AppKit's own selection notifications are not sent: Basil posts the focus to the cursor row
+    /// on every move, so VoiceOver reads the whole row. With both, VoiceOver interacting with the
+    /// table read the new cell for the selection change and then the row for the focus change,
+    /// the first cut off ("A... Anubis"). Relying on the selection change alone (as Finder does)
+    /// read one cell while interacting and left the first row silent. AppKit asks every view
+    /// `accessibilityShouldSendNotification:` before it posts one.
+    @objc(accessibilityShouldSendNotification:)
+    func accessibilityShouldSend(_ notification: NSAccessibility.Notification) -> Bool {
+        let blocked: Set<NSAccessibility.Notification> = [.selectedRowsChanged, .selectedCellsChanged, .selectedChildrenChanged]
+        return !blocked.contains(notification)
+    }
+
     private var focusHolds = 0
     private var swallowedFocusPost = false
     private var forceFocusPost = false

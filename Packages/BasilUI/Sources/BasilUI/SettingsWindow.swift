@@ -170,7 +170,7 @@ final class SettingsSidebarController: NSViewController, NSTableViewDataSource, 
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.dataSource = self
         table.delegate = self
-        table.setAccessibilityLabel("Settings sections")
+        table.setAccessibilityLabel("Categories")
         table.setAccessibilityIdentifier("settings.sections")
 
         let scroll = NSScrollView()

@@ -1,9 +1,9 @@
 import XCTest
 
 extension PaneUITests {
-    /// A section's row in the Settings sidebar (a table, "Settings sections").
+    /// A section's row in the Settings sidebar (a table labelled "Categories").
     func settingsSection(_ title: String, in settings: XCUIElement) -> XCUIElement {
-        settings.tables["Settings sections"].staticTexts[title]
+        settings.tables["settings.sections"].staticTexts[title]
     }
 
     func openSettingsSection(_ title: String) -> XCUIElement {
@@ -24,7 +24,7 @@ extension PaneUITests {
         XCTAssertTrue(updates.waitForExistence(timeout: 2), settings.debugDescription)
         XCTAssertTrue(settings.buttons["Check for Updates Now"].exists)
         // The sidebar is a list with the keyboard focus: Down and Up change the section.
-        let sidebar = settings.tables["Settings sections"]
+        let sidebar = settings.tables["settings.sections"]
         XCTAssertTrue(waitFor { (sidebar.value(forKey: "hasKeyboardFocus") as? Bool) == true }, sidebar.debugDescription)
         sidebar.typeKey(.downArrow, modifierFlags: [])
         XCTAssertTrue(waitFor { settings.buttons["New View"].exists }, settings.debugDescription)
