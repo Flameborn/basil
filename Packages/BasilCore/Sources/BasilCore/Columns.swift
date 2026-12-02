@@ -140,7 +140,10 @@ public struct ColumnDefinition: Sendable {
     }
 
     public let id: ColumnID
+    /// The column header, short like Total Commander's ("Ext", "Attr").
     public let title: String
+    /// The name where columns are chosen (Settings, View Options): "Extension", "Permissions".
+    public let fullTitle: String
     public let defaultWidth: Double
     public let alignment: Alignment
     public let sortKey: SortKey?
@@ -151,12 +154,13 @@ public struct ColumnDefinition: Sendable {
     /// repository is left out, though the view lists it).
     public let onlyWhenAnnotated: Bool
 
-    public init(id: ColumnID, title: String, defaultWidth: Double, alignment: Alignment = .leading,
+    public init(id: ColumnID, title: String, fullTitle: String? = nil, defaultWidth: Double, alignment: Alignment = .leading,
                 sortKey: SortKey?, onlyWhenAnnotated: Bool = false, text: @escaping @Sendable (FileItem, Context) -> String,
                 spoken: @escaping @Sendable (FileItem, Context) -> String? = { _, _ in nil }) {
         self.id = id
         self.onlyWhenAnnotated = onlyWhenAnnotated
         self.title = title
+        self.fullTitle = fullTitle ?? title
         self.defaultWidth = defaultWidth
         self.alignment = alignment
         self.sortKey = sortKey
@@ -209,7 +213,7 @@ private final class ColumnStorage: @unchecked Sendable {
             guard let folder = ctx.folderPart(of: item), !folder.isEmpty else { return nil }
             return "\(item.name), in \(folder)"
         }),
-        ColumnDefinition(id: .ext, title: "Ext", defaultWidth: 52, sortKey: .ext) { item, _ in
+        ColumnDefinition(id: .ext, title: "Ext", fullTitle: "Extension", defaultWidth: 52, sortKey: .ext) { item, _ in
             item.isDirectoryLike ? "" : item.nameAndExtension.ext
         },
         ColumnDefinition(id: .size, title: "Size", defaultWidth: 96, alignment: .trailing, sortKey: .size, text: { item, ctx in
@@ -221,16 +225,16 @@ private final class ColumnStorage: @unchecked Sendable {
             return item.size.map { "dir, \(ctx.formatters.size.string($0))" } ?? "dir"
         }),
         // "Modified", "Staged", "Untracked", "Changes" (a folder with changes inside); empty when clean.
-        ColumnDefinition(id: .git, title: "Git", defaultWidth: 110, sortKey: nil, onlyWhenAnnotated: true) { item, ctx in
+        ColumnDefinition(id: .git, title: "Git", fullTitle: "Git status", defaultWidth: 110, sortKey: nil, onlyWhenAnnotated: true) { item, ctx in
             ctx.annotation(.git, for: item) ?? ""
         },
-        ColumnDefinition(id: .modified, title: "Date", defaultWidth: 128, sortKey: .modified) { item, ctx in
+        ColumnDefinition(id: .modified, title: "Date", fullTitle: "Date modified", defaultWidth: 128, sortKey: .modified) { item, ctx in
             ctx.formatters.date(item.modified)
         },
-        ColumnDefinition(id: .created, title: "Created", defaultWidth: 128, sortKey: .created) { item, ctx in
+        ColumnDefinition(id: .created, title: "Created", fullTitle: "Date created", defaultWidth: 128, sortKey: .created) { item, ctx in
             ctx.formatters.date(item.created)
         },
-        ColumnDefinition(id: .attributes, title: "Attr", defaultWidth: 82, sortKey: nil) { item, _ in
+        ColumnDefinition(id: .attributes, title: "Attr", fullTitle: "Permissions", defaultWidth: 82, sortKey: nil) { item, _ in
             Attributes.string(item)
         },
         ColumnDefinition(id: .kind, title: "Kind", defaultWidth: 90, sortKey: nil) { item, _ in

@@ -923,7 +923,7 @@ final class PaneUITests: XCTestCase {
         leftTable.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Basil Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 3))
-        let created = settings.checkBoxes["Created"]
+        let created = settings.checkBoxes["Date created"]
         XCTAssertTrue(created.waitForExistence(timeout: 2), settings.debugDescription)
         created.click()
         XCTAssertTrue(waitFor { self.leftTable.tableColumns.count == 5 })
