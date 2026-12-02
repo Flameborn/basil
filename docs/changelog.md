@@ -6,6 +6,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+- Settings, Views and Columns and View Options name columns more clearly: Extension, Git status, Permissions, Date modified and Date created. The column headers keep their short Total Commander titles (Ext, Git, Attr, Date, Created). ([#8](https://github.com/Flameborn/basil/pull/8), thanks to [@trypsynth](https://github.com/trypsynth))
+
 ## 0.5.0 - 2026-12-02
 
 - Open in Finder (Cmd+Option+O, Commands menu): opens a Finder window on the active pane's folder with the selected items (or the item under the cursor) selected. It works for local folders and mounted shares.
