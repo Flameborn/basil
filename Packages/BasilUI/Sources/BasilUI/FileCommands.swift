@@ -281,8 +281,18 @@ extension MainWindowController {
         }
     }
 
-    /// Cmd+Option+O: shows the current pane's folder in a Finder window.
+    /// Cmd+Option+O: opens Finder with the selected items (or the cursor item) selected, like
+    /// Finder's Show in Enclosing Folder; an empty folder is shown itself.
     func openInFinder() {
+        let items = targetItems
+        if !items.isEmpty {
+            let urls = items.compactMap { providers.localPath(of: $0.path) }
+                .map { URL(fileURLWithPath: $0.path) }
+            guard urls.count == items.count else {
+                return announce("Only local items and items on mounted shares can be shown in Finder")
+            }
+            return NSWorkspace.shared.activateFileViewerSelecting(urls)
+        }
         guard let directory = providers.localPath(of: activePane.model.directory) else {
             return announce("Only local folders and folders on mounted shares can be opened in Finder")
         }

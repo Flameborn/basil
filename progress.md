@@ -346,7 +346,7 @@ Also on 2026-11-22: a TC-style pane context menu (right click, VO+Shift+M, Shift
 | 2026-11-25 | Plugin docs in the Plugins folder (asked: README and examples): the app bundles Plugins/README.md and Plugins/Examples and copies them into Application Support/Basil/Plugins at launch, replacing copies that differ (so edit a copy). The Examples folder is never loaded as plugins. |
 | 2026-11-25 | VoiceOver after a folder change (decided by Claude, change if wrong): the cursor row is announced once the column annotators answered, at most 0.5 s after the rows show; any key press announces at once. |
 | 2026-11-29 | Tab switch speech (user): the folder name comes first, "Downloads, tab 2 of 3". |
-| 2026-12-02 | Open in Finder (user): Cmd+Option+O shows the active pane's folder in a Finder window (`selectFile(nil, inFileViewerRootedAtPath:)`), in the Commands menu next to Open Terminal Here. Decided by Claude, change if wrong: the folder itself is shown, not the cursor item selected in it; servers other than mounted shares are refused with a spoken reason. |
+| 2026-12-02 | Open in Finder (user): Cmd+Option+O opens Finder on the active pane's folder with the selected items selected, or the cursor item when nothing is selected (`activateFileViewerSelecting`; an empty folder through `selectFile(nil, inFileViewerRootedAtPath:)`), in the Commands menu next to Open Terminal Here. Decided by Claude, change if wrong: servers other than mounted shares are refused with a spoken reason. |
 
 ## Open questions (ask before implementing the related part)
 
