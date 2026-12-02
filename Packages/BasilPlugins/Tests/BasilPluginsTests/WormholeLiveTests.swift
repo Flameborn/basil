@@ -107,4 +107,64 @@ struct WormholeLiveTests {
         #expect(await other.wait { !other.host.announced.isEmpty })
         #expect(other.host.announced.first?.contains("expired or was deleted") == true, "\(other.host.announced)")
     }
+
+    /// Wormhole counts every request for download access as a download and deletes the room
+    /// when none are left (410). Basil keeps the access, and asks before using a room's last one.
+    @Test func readingUsesOneDownloadAndAsksBeforeTheLast() async throws {
+        let s = try Setup()
+        try await install(s)
+        let location = ProviderLocation(provider: ProviderID("plugin.basil.wormhole.rooms"))
+        let root = VFSPath(location: location, path: "/")
+        let file = s.root.appendingPathComponent("probe.txt")
+        try Data("probe\n".utf8).write(to: file)
+
+        func send(downloads: Int) async throws -> (VFSPath, String) {
+            s.host.answers = [.chosen(0), .chosen(downloads)]
+            let item = await run(s, TransferOperation(mode: .copy, sources: [.local(file.path)], target: root,
+                                                      registry: s.registry, options: SecureCopyOptions()))
+            #expect(item.state == .finished, "\(item.log)")
+            let provider = try s.registry.provider(for: location)
+            let room = root.appending(try await names(provider, root).last!)
+            let link = try await (provider as! any SharedLinkProvider).sharedLink(for: room).absoluteString
+            return (room, String(link.split(separator: "/").last!.split(separator: "#").first!))
+        }
+        func status(_ id: String) async throws -> Int {
+            let (_, r) = try await URLSession.shared.data(from: URL(string: "https://wormhole.app/api/room/\(id)/salt")!)
+            return (r as! HTTPURLResponse).statusCode
+        }
+        func read(_ room: VFSPath) async throws -> String {
+            let provider = try s.registry.provider(for: location) as! any WritableProvider
+            let f = try await provider.openForReading(room.appending("probe.txt"), bypassCache: false)
+            defer { Task { await f.close() } }
+            return String(decoding: try await f.read(at: 0, count: 100), as: UTF8.self)
+        }
+
+        // One download: refused unless confirmed, and the room stays.
+        let (one, oneID) = try await send(downloads: 0)
+        s.host.answers = [.cancelled]
+        await #expect(throws: VFSError.self) { _ = try await read(one) }
+        #expect(try await status(oneID) == 200)
+        s.host.answers = [.confirmed]
+        #expect(try await read(one) == "probe\n")
+        try await Task.sleep(for: .seconds(2))
+        #expect(try await status(oneID) == 410)
+
+        // Five downloads: read, reload the plugin, read again: one download used.
+        let (five, fiveID) = try await send(downloads: 1)
+        #expect(try await read(five) == "probe\n")
+        await s.manager.reload("basil.wormhole")
+        #expect(try await read(five) == "probe\n")
+        let secret = try #require(s.secrets.secret(for: "basil.wormhole/room/\(fiveID)"))
+        let fields = try #require(try JSONSerialization.jsonObject(with: Data(secret.utf8)) as? [String: Any])
+        let key = try #require(PluginBytes.base64(fields["key"] as! String))
+        let salt = try #require(PluginBytes.base64(fields["salt"] as! String))
+        let reader = PluginBytes.derive(key, salt: salt, info: Data("authentication".utf8), length: 16)
+        var request = URLRequest(url: URL(string: "https://wormhole.app/api/room/\(fiveID)")!)
+        request.setValue("Bearer sync-v1 " + reader.base64EncodedString(), forHTTPHeaderField: "Authorization")
+        let (body, _) = try await URLSession.shared.data(for: request)
+        let room = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(room["remainingDownloads"] as? Int == 4, "\(room)")
+        let delete = await run(s, DeleteOperation(paths: [five], toTrash: false, registry: s.registry))
+        #expect(delete.state == .finished, "\(delete.log)")
+    }
 }

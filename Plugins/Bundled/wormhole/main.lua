@@ -79,7 +79,17 @@ local function secretOf(room)
   if not text then error("The key of this room is missing from the Keychain.", 0) end
   local s = basil.json.decode(text)
   return { key = basil.base64.decode(s.key), salt = basil.base64.decode(s.salt),
-           writer = s.writer and basil.base64.decode(s.writer) }
+           writer = s.writer and basil.base64.decode(s.writer), download = s.download }
+end
+
+-- Keeps the room's download access with its key, so reading it again later (also after Basil
+-- restarts) does not use another of its downloads.
+local function keepDownload(room, download)
+  local text = basil.secrets.get("room/" .. room.id)
+  if not text then return end
+  local s = basil.json.decode(text)
+  s.download = download
+  basil.secrets.set("room/" .. room.id, basil.json.encode(s))
 end
 
 -- What is open: per room, its keys, file list and reader (with its piece cache).
@@ -90,7 +100,21 @@ local function opened(room)
   local secret = secretOf(room)
   local keys = wormhole.keychain(secret.key, secret.salt)
   local data = wormhole.fetch(room.id, keys)
-  local reader = o and o.reader or wormhole.reader(data, keys)
+  local reader = o and o.reader
+  if not reader then
+    reader = wormhole.reader(data, keys)
+    reader.download = secret.download
+    reader.onDownload = function(download) keepDownload(room, download) end
+    -- Reading a room you sent uses one of the downloads meant for the people you sent it to.
+    reader.beforeDownload = function()
+      local left = reader.room.remaining
+      if room.mine and left and left <= 1 and not basil.confirm(
+          "Reading files of " .. room.title .. " here uses its last download: Wormhole then deletes the room "
+          .. "and the link stops working. Read it anyway?", "Read Anyway") then
+        error("Not read: " .. room.title .. " has one download left, kept for the people you sent the link to.", 0)
+      end
+    end
+  end
   reader.room = data
   local tree = { [""] = {} }
   for _, f in ipairs(data.files) do

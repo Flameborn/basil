@@ -149,9 +149,14 @@ function M.reader(room, keys)
   return setmetatable({ room = room, keys = keys, pieces = {}, order = {}, salts = {} }, Reader)
 end
 
+-- Access to the room's pieces. Wormhole counts every request for it as one download (the room
+-- is deleted when none are left), so it is asked for only when there is none yet or it expired:
+-- `beforeDownload` may refuse, `onDownload` keeps the new one.
 function Reader:auth(renew)
   if renew or not self.download then
+    if self.beforeDownload then self.beforeDownload() end
     self.download = api("POST", "/api/room/" .. self.room.id .. "/b2/auth-download", nil, self.keys.reader)
+    if self.onDownload then self.onDownload(self.download) end
   end
   return self.download
 end
