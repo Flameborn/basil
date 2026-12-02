@@ -92,7 +92,7 @@ Also on 2026-11-22: a TC-style pane context menu (right click, VO+Shift+M, Shift
 
 ## Decisions log
 
-- 2026-12-01 (user answers): Switches stay switches (not checkboxes) and are one VoiceOver stop with their label, like System Settings. Pop-ups keep a separate visible label text before them plus the pop-up named by it, like VoiceOver Utility.
+- 2026-12-01 (user answers): Switches stay switches (not checkboxes) and are one VoiceOver stop with their label. This reads less than macOS: System Settings reads the text and then the switch (checked with an AX dump of Desktop and Dock and by ear by the user), and the user chose fewer stops for switches. Pop-ups keep a separate visible label text before them plus the pop-up named by it, as in System Settings and VoiceOver Utility.
 
 - 2026-11-29 (user request, details decided by Claude): Eject Volume is Cmd+Shift+E, in Commands > Locations. Panes and tabs on the volume go to the home folder (like Disconnect) and stay there when ejecting fails. A disk is ejected whole only when the volume is its only mounted one; otherwise just that volume is unmounted. Change if wrong.
 

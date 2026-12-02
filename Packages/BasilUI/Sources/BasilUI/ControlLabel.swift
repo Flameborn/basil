@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The visible label of a switch or stepper in a grouped Form, hidden from VoiceOver. The control
 /// has the same text as its accessibility label, so VoiceOver stops once ("Folders on top, switch,
-/// on"), like System Settings, instead of reading the text and then the switch.
+/// on") instead of reading the text and then the switch (as System Settings does).
 struct ControlLabel: View {
     let text: String
 
