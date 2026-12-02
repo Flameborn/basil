@@ -451,6 +451,24 @@ extension MainWindowController {
         window.beginSheet(sheet) { [weak window] _ in
             window?.makeFirstResponder(pane.tableView)
         }
+        // A control must have the focus: SwiftUI left it on the sheet's group, and VoiceOver,
+        // coming from the Net menu, then stayed on the dialog itself.
+        let preferList = !model.saved.isEmpty
+        DispatchQueue.main.async { [weak sheet, weak hosting] in
+            guard let sheet, let root = hosting?.view else { return }
+            let control = preferList ? Self.firstSubview(of: root, NSTableView.self) : nil
+            if let control = control ?? Self.firstSubview(of: root, NSTextField.self, where: \.isEditable) {
+                sheet.makeFirstResponder(control)
+            }
+        }
+    }
+
+    private static func firstSubview<V: NSView>(of view: NSView, _ type: V.Type, where test: (V) -> Bool = { _ in true }) -> V? {
+        for subview in view.subviews {
+            if let match = subview as? V, test(match) { return match }
+            if let match = firstSubview(of: subview, type, where: test) { return match }
+        }
+        return nil
     }
 }
 
