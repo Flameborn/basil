@@ -21,8 +21,14 @@ public protocol PluginHost: AnyObject {
     func ask(_ dialog: PluginDialog) async -> PluginDialogAnswer
     func navigate(to directory: VFSPath)
     func announce(_ message: String)
+    /// The text on the clipboard, or nil.
+    var clipboardText: String? { get }
     /// Columns, commands or menus of plugins changed (the panes and menus refresh).
     func pluginsChanged()
+}
+
+extension PluginHost {
+    public var clipboardText: String? { nil }
 }
 
 /// A question a plugin asks; shown as a sheet on the main window.

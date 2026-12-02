@@ -77,6 +77,8 @@ public struct TransferOperation: QueueOperation {
     /// Shift+F5: each source is copied next to itself as "name (2).ext" (the first free number);
     /// `target` is not used.
     public let duplicate: Bool
+    /// Values chosen in the controls a receiving provider added to the F5 / F6 dialog, by key.
+    public let choices: [String: String]
     let registry: ProviderRegistry
     let options: SecureCopyOptions
     /// Copies and moves of local items the user may not change run through the administrator
@@ -84,9 +86,9 @@ public struct TransferOperation: QueueOperation {
     let administrator: (any AdministratorFiles)?
 
     public init(mode: TransferMode, sources: [VFSPath], target: VFSPath, registry: ProviderRegistry, options: SecureCopyOptions,
-                administrator: (any AdministratorFiles)? = nil) {
+                administrator: (any AdministratorFiles)? = nil, choices: [String: String] = [:]) {
         self.init(mode: mode, sources: sources, target: target, duplicate: false, registry: registry, options: options,
-                  administrator: administrator)
+                  administrator: administrator, choices: choices)
     }
 
     /// Copies each source into its own folder under a free "name (2).ext" name.
@@ -97,8 +99,9 @@ public struct TransferOperation: QueueOperation {
     }
 
     private init(mode: TransferMode, sources: [VFSPath], target: VFSPath, duplicate: Bool, registry: ProviderRegistry,
-                 options: SecureCopyOptions, administrator: (any AdministratorFiles)?) {
+                 options: SecureCopyOptions, administrator: (any AdministratorFiles)?, choices: [String: String] = [:]) {
         self.mode = mode
+        self.choices = choices
         self.sources = sources
         self.target = target
         self.duplicate = duplicate

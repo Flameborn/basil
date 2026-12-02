@@ -24,7 +24,7 @@ extension LuaRuntime {
     basil = {}
     for _, name in ipairs({ "command", "column", "provider", "placeholder", "operation",
                             "copy", "move", "delete", "mkdir", "rename",
-                            "announce", "navigate", "shell", "http", "pane", "sleep" }) do
+                            "announce", "navigate", "shell", "http", "pane", "sleep", "clipboard" }) do
       basil[name] = wrap(name)
     end
     -- Queue items running in this state, by coroutine: dialogs asked there make the item wait
@@ -119,7 +119,8 @@ extension LuaRuntime {
 
     -- Queue items written in Lua: run(op) gets functions for progress, the log and cancelling.
     -- A provider's receive(target, items, op) runs the same way, with the arguments before op.
-    function __basil_runOperation(run, id, ...)
+    -- run(..., op, after...): the arguments, the operation, then the list `after` (receive's options).
+    function __basil_runOperation(run, id, after, ...)
       local op = {}
       local function method(f)
         return function(a, ...)
@@ -134,9 +135,14 @@ extension LuaRuntime {
       op.file = method(function(item) return call("opFile", id, item) end)
       op.sent = method(function(bytes) return call("opSent", id, bytes) end)
       local args = pack(...)
-      args[args.n + 1] = op
+      args.n = args.n + 1
+      args[args.n] = op
+      for _, value in ipairs(after or {}) do
+        args.n = args.n + 1
+        args[args.n] = value
+      end
       running[coroutine.running()] = id
-      return run(unpack(args, 1, args.n + 1))
+      return run(unpack(args, 1, args.n))
     end
     """#
 }

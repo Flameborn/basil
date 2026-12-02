@@ -28,6 +28,8 @@ public final class Plugin: @unchecked Sendable {
         var places: [String: ProviderLocation] = ["local": .local]
         var tokens: [ProviderLocation: String] = [.local: "local"]
         var commands: [CommandID] = []
+        /// Where the commands go in the menus, in the order they were registered.
+        var menuItems: [MenuItem] = []
         var columns: [ColumnID] = []
         var providers: [ProviderLocation] = []
         var placeholders: [String] = []
@@ -39,13 +41,22 @@ public final class Plugin: @unchecked Sendable {
     }
     let state = Mutex(State())
 
+    /// A command's place: `path` is the menu and its submenus; `grouped` items share a submenu
+    /// named after the plugin when two or more of them land in the same place.
+    struct MenuItem: Sendable {
+        let id: CommandID
+        let path: [String]
+        let grouped: Bool
+        let inContext: Bool
+    }
+
     static let functions = ["info", "log", "module", "command", "column", "provider", "placeholder", "operation",
                             "copy", "move", "delete", "mkdir", "rename", "announce", "navigate", "pane",
                             "ask", "confirm", "choose", "list", "stat", "read", "walk", "shell", "http",
                             "opProgress", "opLog", "opItems", "opCheckpoint", "opFile", "opSent",
                             "random", "hkdf", "encrypt", "decrypt", "eceHeader", "eceEncrypt", "eceDecrypt",
                             "hash", "hmac", "base64Encode", "base64Decode", "hexEncode", "hexDecode",
-                            "jsonEncode", "jsonDecode", "storeGet", "storeSet", "secretGet", "secretSet", "sleep"]
+                            "jsonEncode", "jsonDecode", "storeGet", "storeSet", "secretGet", "secretSet", "sleep", "clipboard"]
 
     init(manifest: PluginManifest, folder: URL, granted: Set<PluginPermission>, registry: ProviderRegistry,
          commands: CommandRegistry, host: (any PluginHost)?, dataFolder: URL, secrets: any SecretStore,
@@ -204,6 +215,10 @@ public final class Plugin: @unchecked Sendable {
             let text = first.string ?? ""
             Task { @MainActor [weak self] in self?.host?.announce(text) }
             return .values([])
+        case "clipboard":
+            return .wait { @Sendable [weak self] in
+                await MainActor.run { .values([self?.host?.clipboardText.map(LuaValue.string) ?? .nil]) }
+            }
         case "navigate":
             guard let path = path(first) else { return .failure("basil.navigate needs a folder") }
             return onMain { host in host.navigate(to: path) }
@@ -293,7 +308,16 @@ public final class Plugin: @unchecked Sendable {
             guard let chord = KeyChord(parsing: text) else { return .failure("basil.command: \(text) is not a key Basil knows") }
             keys.append(chord)
         }
-        let menuPath = (spec["menu"].string ?? "Commands/Plugins").split(separator: "/").map(String.init)
+        var menuPath = (spec["menu"].string ?? "Commands/Plugins").split(separator: "/").map(String.init)
+        // submenu = "Name" puts it in that submenu; submenu = false keeps it where `menu` says;
+        // otherwise several commands in one place are grouped under the plugin's name.
+        var grouped = menuPath.last != manifest.name
+        if let submenu = spec["submenu"].string {
+            menuPath += submenu.split(separator: "/").map(String.init)
+            grouped = false
+        } else if spec["submenu"].bool == false {
+            grouped = false
+        }
         let inContext = spec["context"].bool ?? false
         let when = spec["when"].string ?? "always"
         guard ["always", "items", "files", "folders"].contains(when) else {
@@ -301,15 +325,17 @@ public final class Plugin: @unchecked Sendable {
         }
         let commandID = CommandID(rawValue: scoped(id))
         let chords = keys
+        let menu = MenuItem(id: commandID, path: menuPath, grouped: grouped, inContext: inContext)
         return .wait { @Sendable [weak self] in
-            await self?.register(commandID, title: title, keys: chords, when: when, menuPath: menuPath,
-                                 inContext: inContext, run: run) ?? .failure("plugin turned off")
+            await self?.register(commandID, title: title, keys: chords, when: when,
+                                 menu: menu,
+                                 run: run) ?? .failure("plugin turned off")
         }
     }
 
     @MainActor
-    private func register(_ commandID: CommandID, title: String, keys: [KeyChord], when: String, menuPath: [String],
-                          inContext: Bool, run: Int32) -> APIResult {
+    private func register(_ commandID: CommandID, title: String, keys: [KeyChord], when: String, menu: MenuItem,
+                          run: Int32) -> APIResult {
         var applicable: (@MainActor (any WorkspaceContext) -> Bool)?
         if when != "always" {
             applicable = { context in Self.fits(context.targetItems, when) }
@@ -319,13 +345,36 @@ public final class Plugin: @unchecked Sendable {
             self?.runCommand(run, title: title, in: context)
         }
         commands.register(command)
-        if let menu = menuPath.first {
-            commands.menus.add([.command(commandID)], to: menu, submenu: Array(menuPath.dropFirst()))
+        let items = state.withLock {
+            $0.commands.append(commandID)
+            $0.menuItems.removeAll { $0.id == commandID }
+            $0.menuItems.append(menu)
+            return $0.menuItems
         }
-        if inContext { commands.menus.addToContextMenu([.command(commandID)], submenu: ["Plugins"]) }
-        state.withLock { $0.commands.append(commandID) }
+        placeMenuItems(items)
         host?.pluginsChanged()
         return .values([])
+    }
+
+    /// Puts the plugin's commands in the menus again: grouped commands that share a place with
+    /// another of them go into a submenu named after the plugin there, and so do the context
+    /// menu items in its Plugins submenu when there are several.
+    @MainActor
+    private func placeMenuItems(_ items: [MenuItem]) {
+        let menus = commands.menus
+        menus.remove(Set(items.map(\.id)), fromMenus: true, fromContextMenu: true)
+        var shared: [[String]: Int] = [:]
+        for item in items where item.grouped { shared[item.path, default: 0] += 1 }
+        for item in items {
+            guard let top = item.path.first else { continue }
+            var submenu = Array(item.path.dropFirst())
+            if item.grouped, shared[item.path, default: 0] > 1 { submenu.append(manifest.name) }
+            menus.add([.command(item.id)], to: top, submenu: submenu)
+        }
+        let inContext = items.filter(\.inContext)
+        for item in inContext {
+            menus.addToContextMenu([.command(item.id)], submenu: inContext.count > 1 ? ["Plugins", manifest.name] : ["Plugins"])
+        }
     }
 
     static func fits(_ items: [FileItem], _ when: String) -> Bool {
@@ -397,7 +446,8 @@ public final class Plugin: @unchecked Sendable {
         let provider = LuaProvider(location: location, title: title, plugin: self, list: list,
                                    read: spec["read"].function, item: spec["item"].function,
                                    receive: spec["receive"].function, remove: spec["remove"].function,
-                                   link: spec["link"].function, caveats: spec["caveats"].list.compactMap(\.string))
+                                   link: spec["link"].function, caveats: spec["caveats"].list.compactMap(\.string),
+                                   options: spec["options"])
         registry.register(provider)
         state.withLock { $0.providers.append(location) }
         return .values([.string(token(location))])

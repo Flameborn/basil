@@ -8,10 +8,32 @@ import Foundation
 public protocol ReceivingProvider: WritableProvider {
     /// True when copies into `folder` go to `receive` rather than the copy engine.
     func receives(into folder: VFSPath) -> Bool
+    /// The place's name, as the F5 / F6 dialog shows it above its controls ("Choices for Wormhole:").
+    var receiverTitle: String { get }
+    /// Controls the F5 / F6 dialog adds for copies into `folder` (pop-ups and checkboxes, in
+    /// order). What was chosen reaches `receive` as `choices`, by option key. None by default.
+    func transferOptions(into folder: VFSPath, mode: TransferMode) async throws -> [RemoteOption]
     /// Takes `items` (files and folders of other providers) into `folder`. Throws when they
-    /// were not all taken; a move then keeps its sources.
-    func receive(_ items: [VFSPath], into folder: VFSPath, context: OperationContext,
+    /// were not all taken; a move then keeps its sources. `choices` holds the values chosen in
+    /// the dialog's controls; a key that is missing (a copy started without the dialog, by a
+    /// plugin) means that option's default.
+    func receive(_ items: [VFSPath], into folder: VFSPath, choices: [String: String], context: OperationContext,
                  monitor: any TransferMonitor) async throws
+}
+
+extension ReceivingProvider {
+    public var receiverTitle: String { location.provider.rawValue }
+    public func transferOptions(into folder: VFSPath, mode: TransferMode) async throws -> [RemoteOption] { [] }
+}
+
+extension RemoteOption {
+    /// The value used when nothing was chosen.
+    public var defaultValue: String {
+        switch kind {
+        case .toggle(let on): on ? "true" : "false"
+        case .choice(_, let value): value
+        }
+    }
 }
 
 extension TransferOperation {
@@ -43,7 +65,7 @@ extension TransferOperation {
         let errors = ItemErrorPolicy(context: context, action: mode == .copy ? "copy" : "move")
         let monitor = QueueTransferMonitor(context: context, registry: registry, totalBytes: total, totalFiles: files,
                                            errors: errors)
-        try await receiver.receive(sources, into: target, context: context, monitor: monitor)
+        try await receiver.receive(sources, into: target, choices: choices, context: context, monitor: monitor)
         monitor.settle(bytes: total, files: files)
 
         if options.secure {

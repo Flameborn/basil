@@ -20,11 +20,27 @@ extension MainWindowController {
         let other = otherPane.model.directory
         let initial = other.location == .local ? other.path : other.description
         Task {
-            guard let text = await askText(in: window, message: "\(verb) \(what) to:", initial: initial,
-                                           confirm: verb, fieldLabel: "Target folder") else { return }
+            // A place that takes copies whole (a plugin's upload service) may add controls.
+            let shown = await transferOptions(into: other, mode: mode)
+            guard let (text, shownChoices) = await askTransferTarget(in: window, message: "\(verb) \(what) to:",
+                                                                    initial: initial, confirm: verb, choices: shown)
+            else { return }
             let target = text == initial ? other : await resolveTarget(text, relativeTo: activePane.model.directory)
             guard let target else { return }
             guard ensureWritable(target) else { return }
+            var choices = shownChoices
+            if target != other {
+                // Typed elsewhere: the controls shown were for the other pane's place.
+                let wanted = await transferOptions(into: target, mode: mode)
+                if wanted.options.map(\.key) != shown.options.map(\.key) || target.location != other.location {
+                    choices = [:]
+                    if !wanted.options.isEmpty {
+                        guard let asked = await askTransferOptions(in: window, message: "\(verb) \(what):",
+                                                                   confirm: verb, choices: wanted) else { return }
+                        choices = asked
+                    }
+                }
+            }
             let s = settings.settings
             let options = SecureCopyOptions(verifyDestination: s.verifyCopies, unstableRetries: s.unstableSourceRetries,
                                             secure: s.secureCopy)
@@ -38,8 +54,8 @@ extension MainWindowController {
             } else if mode == .move, let archive = sourceFolder.location.container {
                 queueArchiveUpdate(.moveOut(sources: sources, target: target, options: options), reloading: [archive])
             } else {
-                queue.add(TransferOperation(mode: mode, sources: sources, target: target,
-                                            registry: providers, options: options, administrator: administratorFiles))
+                queue.add(TransferOperation(mode: mode, sources: sources, target: target, registry: providers,
+                                            options: options, administrator: administratorFiles, choices: choices))
             }
             activePane.model.deselectAll()
         }

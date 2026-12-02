@@ -39,10 +39,16 @@ public final class MenuLayout {
     /// Takes a command out of every menu and the context menu (a plugin turned off); submenus
     /// left empty are removed too.
     public func remove(_ id: CommandID) {
+        remove([id], fromMenus: true, fromContextMenu: true)
+    }
+
+    /// Takes commands out of the menu bar's menus, the context menu or both; submenus left
+    /// empty are removed too.
+    public func remove(_ ids: Set<CommandID>, fromMenus: Bool, fromContextMenu: Bool) {
         func strip(_ nodes: [MenuNode]) -> [MenuNode] {
             nodes.compactMap { node in
                 switch node {
-                case .command(let c): return c == id ? nil : node
+                case .command(let c): return ids.contains(c) ? nil : node
                 case .submenu(let title, let children):
                     let kept = strip(children)
                     return kept.isEmpty && !children.isEmpty ? nil : .submenu(title, kept)
@@ -50,8 +56,8 @@ public final class MenuLayout {
                 }
             }
         }
-        for i in menus.indices { menus[i].items = strip(menus[i].items) }
-        contextMenu = strip(contextMenu)
+        if fromMenus { for i in menus.indices { menus[i].items = strip(menus[i].items) } }
+        if fromContextMenu { contextMenu = strip(contextMenu) }
         onChange?()
     }
 

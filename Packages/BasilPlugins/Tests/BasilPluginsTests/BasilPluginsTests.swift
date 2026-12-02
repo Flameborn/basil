@@ -17,6 +17,7 @@ final class FakeHost: PluginHost, WorkspaceContext {
     var renamed: [(VFSPath, String)] = []
     var navigated: [VFSPath] = []
     var changes = 0
+    var clipboardText: String?
     let queue = FileOperationQueue()
     var folder: VFSPath
     var items: [FileItem] = []
@@ -148,6 +149,43 @@ struct Setup {
         #expect(log.contains { $0.hasPrefix("missing\tfalse") && $0.contains("not found") }, "\(log)")
         #expect(log.contains("plugin\tsandbox\t1.0"))
         #expect(s.entry("sandbox")?.problem == nil)
+    }
+
+    @Test func severalCommandsInOneMenuShareASubmenuNamedAfterThePlugin() async throws {
+        let s = try Setup()
+        try s.write("grouped", """
+        local function nothing() end
+        basil.command{ id = "one", title = "One", menu = "Net", context = true, run = nothing }
+        basil.command{ id = "two", title = "Two", menu = "Net", context = true, run = nothing }
+        basil.command{ id = "alone", title = "Alone", menu = "Files", run = nothing }
+        basil.command{ id = "kept", title = "Kept", menu = "Net", submenu = false, run = nothing }
+        basil.command{ id = "named", title = "Named", menu = "Show", submenu = "Extras", run = nothing }
+        basil.command{ id = "named2", title = "Named 2", menu = "Show", submenu = "Extras", run = nothing }
+        """)
+        await s.enable("grouped")
+        func id(_ name: String) -> MenuNode { .command(CommandID(rawValue: "plugin.grouped.\(name)")) }
+        func menu(_ title: String) -> [MenuNode] { s.commands.menus.menus.first { $0.title == title }?.items ?? [] }
+        #expect(menu("Net") == [.submenu("Test grouped", [id("one"), id("two")]), id("kept")])
+        #expect(menu("Files") == [id("alone")])
+        #expect(menu("Show") == [.submenu("Extras", [id("named"), id("named2")])])
+        #expect(s.commands.menus.contextMenu == [.submenu("Plugins", [.submenu("Test grouped", [id("one"), id("two")])])])
+
+        await s.manager.setEnabled("grouped", false)
+        #expect(menu("Net").isEmpty && menu("Show").isEmpty && s.commands.menus.contextMenu.isEmpty)
+    }
+
+    @Test func theClipboardIsReadAsText() async throws {
+        let s = try Setup()
+        try s.write("clip", """
+        basil.command{ id = "show", title = "Show", run = function() basil.announce(basil.clipboard() or "empty") end }
+        """)
+        await s.enable("clip")
+        let id = CommandID(rawValue: "plugin.clip.show")
+        s.commands.perform(id, in: s.host)
+        #expect(await s.wait { s.host.announced == ["empty"] })
+        s.host.clipboardText = "https://wormhole.app/2QB0pb#tkTat4f2NH5qJfyT390wuQ"
+        s.commands.perform(id, in: s.host)
+        #expect(await s.wait { s.host.announced.last == "https://wormhole.app/2QB0pb#tkTat4f2NH5qJfyT390wuQ" })
     }
 
     @Test func commandsRunWithThePaneAndWaitForDialogs() async throws {

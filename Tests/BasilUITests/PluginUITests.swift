@@ -34,8 +34,47 @@ extension PaneUITests {
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         XCTAssertTrue(sheet.staticTexts["Who are you?"].exists, sheet.debugDescription)
         waitForFieldFocus(in: sheet)
-        sheet.textFields.firstMatch.typeKey("a", modifierFlags: .command)
-        app.typeText("From Plugin\r")
+        // XCUITest sometimes types part of the text twice; type until the field holds it.
+        let answer = sheet.textFields.firstMatch
+        for _ in 0..<3 where (answer.value as? String) != "From Plugin" {
+            answer.typeKey("a", modifierFlags: .command)
+            app.typeText("From Plugin")
+        }
+        XCTAssertEqual(answer.value as? String, "From Plugin")
+        app.typeText("\r")
         XCTAssertTrue(waitFor({ self.names(in: self.leftTable).contains("From Plugin") }, timeout: 10), "\(names(in: leftTable))")
+
+        // Its Outbox adds controls to the F5 dialog; what was chosen reaches the plugin.
+        rightTable.click()
+        rightTable.typeKey("b", modifierFlags: [.control, .shift])
+        XCTAssertTrue(waitFor { self.names(in: self.rightTable).isEmpty })
+        leftTable.click()
+        leftTable.typeText("so")
+        XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: 5).isSelected })
+        leftTable.typeKey(XCUIKeyboardKey.F5, modifierFlags: [])
+        let copy = app.sheets.firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        let hours = copy.popUpButtons["Link works for"]
+        XCTAssertTrue(hours.waitForExistence(timeout: 3), copy.debugDescription)
+        XCTAssertEqual(hours.value as? String, "24 hours")
+        XCTAssertTrue(copy.staticTexts["After that the link stops working."].exists, copy.debugDescription)
+        hours.click()
+        app.menuItems["1 hour"].click()
+        XCTAssertTrue(waitFor { (hours.value as? String) == "1 hour" })
+        let notify = copy.checkBoxes["Tell me when it is downloaded"]
+        XCTAssertEqual(notify.value as? Int, 0)
+        notify.click()
+        XCTAssertTrue(waitFor { (notify.value as? Int) == 1 }, "\(notify.value ?? "nil")")
+        copy.typeKey(XCUIKeyboardKey.tab, modifierFlags: [])   // out of the target field (an edited field fails the audit)
+        try audit(app) { issue in
+            if issue.auditType == .action, issue.element?.elementType == .popUpButton { return true }
+            if self.isCoveredElsewhere(issue, by: copy) { return true }
+            print("AUDIT copy options: \(issue.auditType) \(issue.compactDescription) element=\(issue.element?.debugDescription.prefix(300) ?? "nil")")
+            return false
+        }
+        XCTAssertEqual(notify.value as? Int, 1, "after the audit")
+        copy.buttons["Copy"].click()
+        XCTAssertTrue(waitFor({ self.names(in: self.rightTable) == ["song.mp3 for 1 hours and notify"] }, timeout: 10),
+                      "\(names(in: rightTable))")
     }
 }

@@ -58,6 +58,7 @@ basil.command{
   title = "Greet",              -- in menus and Settings > Keys
   keys = { "Ctrl+Shift+G" },    -- optional default keys, written like Settings > Keys writes them
   menu = "Commands/Plugins",    -- the menu, and submenus after slashes (this is the default)
+  submenu = "Greetings",        -- optional: a submenu of that menu (false: never grouped, see below)
   context = true,               -- also in the pane's context menu, in its Plugins submenu
   when = "files",               -- in the context menu only for "items", "files" or "folders" ("always" by default)
   run = function(ctx)
@@ -69,6 +70,8 @@ basil.command{
 
 Users can change or remove the keys in Settings > Keys.
 
+To keep menus short, when two or more commands of a plugin go to the same menu (the same `menu`, and no `submenu` given), Basil puts them in a submenu named after the plugin there: a plugin "Wormhole" with two commands in `menu = "Net"` shows Net > Wormhole > its commands, and one command alone stays in the menu itself. Commands in the context menu are grouped the same way inside its Plugins submenu. `submenu = "Name"` chooses the submenu yourself (also nested, "Name/Inner"); `submenu = false` keeps a command where `menu` says even when others are there.
+
 ### Talking to the user
 
 - `basil.announce(text)`: said by VoiceOver (or the system voice).
@@ -77,6 +80,7 @@ Users can change or remove the keys in Settings > Keys.
 - `basil.choose(message, { "One", "Two" })`: the number chosen, or nil.
 - `basil.pane("active")`, `basil.pane("other")`: the pane as in `ctx.pane` and `ctx.other`.
 - `basil.navigate(path)`: the active pane goes to a folder.
+- `basil.clipboard()`: the text on the clipboard, or nil (to prefill a field with a link the user copied).
 - `print(...)`, `basil.log(...)`: the plugin's log in Settings > Plugins (Show Log).
 
 ### Files
@@ -151,7 +155,12 @@ basil.provider{
   id = "uploads", title = "My uploads",
   list = function(path) ... end,
   read = function(path, offset, length) ... end,
-  receive = function(target, items, op)       -- F5 / F6 into the provider
+  options = {                                  -- optional: controls in the F5 / F6 dialog
+    { id = "days", title = "Keep for", choices = { { 1, "1 day" }, { 7, "7 days" } }, default = 7,
+      help = "The upload is deleted after that." },
+    { id = "public", title = "Anyone with the link can download", kind = "toggle", default = false },
+  },
+  receive = function(target, items, op, options)   -- F5 / F6 into the provider; options.days, options.public
     for _, top in ipairs(items) do
       for _, item in ipairs(basil.fs.walk(top)) do
         if item.kind == "file" then
@@ -175,6 +184,7 @@ basil.provider{
 ```
 
 - `receive(target, items, op)` gets everything one F5 or F6 copies into the folder `target`, at once, as a queue item: `items` are the selected files and folders, wherever they are (read them with `basil.fs`). `op` has the operation functions (`progress`, `log`, `items`, `checkpoint`) and `op:file(item)` and `op:sent(bytes)`, which drive the progress window's file, total, speed and time left. Raise an error to fail the copy. Questions asked here (or in a `basil.operation`) with `basil.ask`, `basil.confirm` or `basil.choose` show the queue item as waiting for a decision, like Basil's own questions. In secure copy mode Basil compares the items before and after: when one changed while it was sent, the copy fails with its name, and a move keeps its sources. A move deletes the sources after `receive` returns.
+- `options` adds controls to the F5 / F6 dialog for copies into the provider, below the target field and under "Choices for <title>:". Each is a pop-up (`choices`: pairs `{ value, title }`, `{ value = , title = }` tables, or plain values that are their own titles) or, with `kind = "toggle"`, a checkbox. `default` is the value chosen at first (the first choice, or off, when left out); `help` is a sentence under the control. Instead of a list, `options` can be a function(target) that returns one, or nil where there are no controls (for example only in the top folder). `receive` gets what was chosen as its fourth argument, by id: a choice's value as written (numbers stay numbers), a checkbox as true or false. Copies started without the dialog (`basil.copy`) get the defaults. When the user types another place than the one the dialog started with, Basil asks for that place's choices in a second sheet. The controls are not remembered; each copy starts at the defaults.
 - `remove(path)` deletes a file or a whole folder in one call (F8 and Shift+F8; there is no Trash). Without it, nothing can be deleted.
 - `link(path)` answers an address for Files > Copy Link. Items with the same link are copied once.
 - `caveats` are sentences the queue log shows as "Not guaranteed: ..." on copies into the provider in secure mode.
@@ -219,7 +229,7 @@ Lua strings hold any bytes. These run in Swift, so they are fast on large data:
 
 ## Plugins Basil comes with
 
-- **Wormhole** (`wormhole`, network permission): a place for wormhole.app, in Net > Wormhole. Its top folder lists your Wormhole rooms, with an Expires column. Copying files or folders into it (F5) sends them as one new end-to-end encrypted room; Basil asks how long the link works and how many downloads it allows. Copy Link on a room gives its link. Net > Open Wormhole Link... adds a room someone shared, and copying out of a room downloads its files. F8 deletes a room you sent, and only removes one opened from a link from your list. Wormhole counts reading a room's files as one of its downloads and deletes the room when none are left: Basil uses one download per room (it keeps the access, also across restarts) and asks before reading a room you sent that has only one left. Rooms up to 5.5 GB are sent (Wormhole keeps larger ones only peer to peer, while the sender's browser page is open). Wormhole has no public API: the plugin uses the requests of their website, which may change. It is a good example of `receive`, ranged `read`, `remove`, `link`, `basil.store`, `basil.secrets` and `basil.crypto`.
+- **Wormhole** (`wormhole`, network permission): a place for wormhole.app, in Net > Wormhole. Its top folder lists your Wormhole rooms, with an Expires column. Copying files or folders into it (F5) sends them as one new end-to-end encrypted room; the F5 dialog has "Link works for" (24 hours at first) and "Downloads allowed" (100 at first). Copy Link on a room gives its link. Its commands are in Net > Wormhole: Wormhole Rooms opens the place, and Open Wormhole Link... (filled in when a Wormhole link is on the clipboard; a pasted link works too) adds a room someone shared and opens it, whatever the panes showed; nothing is downloaded until you copy out of it (F5), with Basil's usual questions about names that already exist. F8 deletes a room you sent, and only removes one opened from a link from your list. Wormhole counts reading a room's files as one of its downloads and deletes the room when none are left: Basil uses one download per room (it keeps the access, also across restarts) and asks before reading a room you sent that has only one left. Rooms up to 5.5 GB are sent (Wormhole keeps larger ones only peer to peer, while the sender's browser page is open). Wormhole has no public API: the plugin uses the requests of their website, which may change. It is a good example of `options`, grouped menu items, `receive`, ranged `read`, `remove`, `link`, `basil.store`, `basil.secrets` and `basil.crypto`.
 
 ## Examples
 

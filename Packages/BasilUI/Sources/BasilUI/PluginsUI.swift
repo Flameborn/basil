@@ -8,6 +8,8 @@ import SwiftUI
 /// The main window as plugins see it: the panes, Basil's own operations through the queue and
 /// dialogs as sheets.
 extension MainWindowController: PluginHost {
+    public var clipboardText: String? { NSPasteboard.general.string(forType: .string) }
+
     public var workspace: (any WorkspaceContext)? { self }
 
     public func enqueue(_ operation: any QueueOperation) { queue.add(operation) }

@@ -51,10 +51,10 @@ struct WormholeLiveTests {
         try Data().write(to: folder.appendingPathComponent("empty.txt"))
         try Data("junk".utf8).write(to: folder.appendingPathComponent(".DS_Store"))
 
-        // 1 hour, 5 downloads.
-        s.host.answers = [.chosen(0), .chosen(1)]
+        // 1 hour, 5 downloads, as chosen in the F5 dialog.
         let send = await run(s, TransferOperation(mode: .copy, sources: [.local(folder.path)], target: root,
-                                                  registry: s.registry, options: SecureCopyOptions()))
+                                                  registry: s.registry, options: SecureCopyOptions(),
+                                                  choices: ["lifetime": "3600", "downloads": "5"]))
         #expect(send.state == .finished, "\(send.state) \(send.log)")
         #expect(try await names(provider, root) == ["Basil test"])
         let room = root.appending("Basil test")
@@ -119,9 +119,9 @@ struct WormholeLiveTests {
         try Data("probe\n".utf8).write(to: file)
 
         func send(downloads: Int) async throws -> (VFSPath, String) {
-            s.host.answers = [.chosen(0), .chosen(downloads)]
             let item = await run(s, TransferOperation(mode: .copy, sources: [.local(file.path)], target: root,
-                                                      registry: s.registry, options: SecureCopyOptions()))
+                                                      registry: s.registry, options: SecureCopyOptions(),
+                                                      choices: ["lifetime": "3600", "downloads": String(downloads)]))
             #expect(item.state == .finished, "\(item.log)")
             let provider = try s.registry.provider(for: location)
             let room = root.appending(try await names(provider, root).last!)
@@ -140,7 +140,7 @@ struct WormholeLiveTests {
         }
 
         // One download: refused unless confirmed, and the room stays.
-        let (one, oneID) = try await send(downloads: 0)
+        let (one, oneID) = try await send(downloads: 1)
         s.host.answers = [.cancelled]
         await #expect(throws: VFSError.self) { _ = try await read(one) }
         #expect(try await status(oneID) == 200)
@@ -150,7 +150,7 @@ struct WormholeLiveTests {
         #expect(try await status(oneID) == 410)
 
         // Five downloads: read, reload the plugin, read again: one download used.
-        let (five, fiveID) = try await send(downloads: 1)
+        let (five, fiveID) = try await send(downloads: 5)
         #expect(try await read(five) == "probe\n")
         await s.manager.reload("basil.wormhole")
         #expect(try await read(five) == "probe\n")

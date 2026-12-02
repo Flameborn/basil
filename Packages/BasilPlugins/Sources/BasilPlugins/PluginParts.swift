@@ -40,9 +40,12 @@ final class LuaProvider: ReceivingProvider, SharedLinkProvider, @unchecked Senda
     let removeFunction: Int32?
     let linkFunction: Int32?
     let caveats: [String]
+    /// `options`: the controls of the F5 / F6 dialog, a list or a function(target) giving one.
+    let optionsSpec: LuaValue
 
     init(location: ProviderLocation, title: String, plugin: Plugin, list: Int32, read: Int32?, item: Int32?,
-         receive: Int32? = nil, remove: Int32? = nil, link: Int32? = nil, caveats: [String] = []) {
+         receive: Int32? = nil, remove: Int32? = nil, link: Int32? = nil, caveats: [String] = [],
+         options: LuaValue = .nil) {
         self.location = location
         self.title = title
         self.plugin = plugin
@@ -53,6 +56,7 @@ final class LuaProvider: ReceivingProvider, SharedLinkProvider, @unchecked Senda
         removeFunction = remove
         linkFunction = link
         self.caveats = caveats
+        optionsSpec = options
     }
 
     var capabilities: ProviderCapabilities {
@@ -181,11 +185,32 @@ final class LuaProvider: ReceivingProvider, SharedLinkProvider, @unchecked Senda
     // MARK: Receiving, removing, links
 
     func receives(into folder: VFSPath) -> Bool { receiveFunction != nil }
+    var receiverTitle: String { title }
 
-    func receive(_ items: [VFSPath], into folder: VFSPath, context: OperationContext,
+    func transferOptions(into folder: VFSPath, mode: TransferMode) async throws -> [RemoteOption] {
+        try await luaOptions(into: folder).map(\.option)
+    }
+
+    /// The dialog controls the plugin gives for copies into `folder`, with each choice's Lua
+    /// value (a number stays a number in `receive`).
+    private func luaOptions(into folder: VFSPath) async throws -> [LuaTransferOption] {
+        guard receiveFunction != nil else { return [] }
+        var list = optionsSpec
+        if let function = optionsSpec.function {
+            let plugin = try live()
+            list = try await call(function, [plugin.value(folder)]).first ?? .nil
+        }
+        return list.list.compactMap(LuaTransferOption.init)
+    }
+
+    func receive(_ items: [VFSPath], into folder: VFSPath, choices: [String: String], context: OperationContext,
                  monitor: any TransferMonitor) async throws {
         guard let receiveFunction else { throw readOnly }
         let plugin = try live()
+        var chosen: [String: LuaValue] = [:]
+        for option in try await luaOptions(into: folder) {
+            chosen[option.option.key] = option.value(choices[option.option.key])
+        }
         var values: [LuaValue] = []
         for item in items {
             let provider = try plugin.registry.provider(for: item.location)
@@ -202,7 +227,8 @@ final class LuaProvider: ReceivingProvider, SharedLinkProvider, @unchecked Senda
         context.log("Plugin \(plugin.manifest.name)")
         do {
             _ = try await call(plugin.runtime.operationRunner,
-                               [.function(receiveFunction), .number(Double(id)), plugin.value(folder), .array(values)])
+                               [.function(receiveFunction), .number(Double(id)), .array([.record(chosen)]),
+                                plugin.value(folder), .array(values)])
         } catch {
             if context.isCancelled { throw CancellationError() }
             throw error
@@ -239,6 +265,56 @@ final class LuaProvider: ReceivingProvider, SharedLinkProvider, @unchecked Senda
     func makeDirectory(_ path: VFSPath) async throws { throw readOnly }
     func synchronize(_ path: VFSPath) async throws {}
     func createSymlink(_ path: VFSPath, target: String) async throws { throw readOnly }
+}
+
+/// One control of a plugin's `options`: { id =, title =, choices = { {value, title}, ... }, default =,
+/// help = } is a pop-up (a choice may also be a plain value, its own title, or { value =, title = });
+/// { id =, title =, kind = "toggle", default = true } is a checkbox.
+struct LuaTransferOption {
+    let option: RemoteOption
+    /// The Lua value of each choice, by its text.
+    let values: [String: LuaValue]
+
+    init?(_ spec: LuaValue) {
+        guard let key = spec["id"].string, !key.isEmpty, let title = spec["title"].string, !title.isEmpty else { return nil }
+        let help = spec["help"].string
+        let choices = spec["choices"].list
+        if spec["kind"].string == "toggle" || choices.isEmpty {
+            option = RemoteOption(key: key, title: title, kind: .toggle(default: spec["default"].bool ?? false), help: help)
+            values = [:]
+            return
+        }
+        var list: [RemoteOption.Choice] = []
+        var values: [String: LuaValue] = [:]
+        for choice in choices {
+            let value: LuaValue
+            let text: String?
+            if case .table = choice {
+                value = choice["value"].isNil ? choice.list.first ?? .nil : choice["value"]
+                text = choice["title"].string ?? (choice.list.count > 1 ? choice.list[1].string : value.string)
+            } else {
+                value = choice
+                text = choice.string
+            }
+            guard let string = value.string, let text, values[string] == nil else { continue }
+            list.append(.init(value: string, title: text))
+            values[string] = value
+        }
+        guard let first = list.first else { return nil }
+        let wanted = spec["default"].string
+        let initial = list.first { $0.value == wanted }?.value ?? first.value
+        option = RemoteOption(key: key, title: title, kind: .choice(list, default: initial), help: help)
+        self.values = values
+    }
+
+    /// What `receive` gets for `chosen` (the default when nothing or something unknown was chosen).
+    func value(_ chosen: String?) -> LuaValue {
+        let text = chosen ?? option.defaultValue
+        switch option.kind {
+        case .toggle(let on): return .bool(chosen.map { $0 == "true" } ?? on)
+        case .choice(_, let initial): return values[text] ?? values[initial] ?? .nil
+        }
+    }
 }
 
 /// A file of a plugin's provider being read: each read asks the plugin for that range. When the
@@ -332,7 +408,7 @@ struct PluginOperation: QueueOperation {
         defer { plugin.removeContext(id) }
         context.log("Plugin \(plugin.manifest.name)")
         do {
-            _ = try await plugin.runtime.call(plugin.runtime.operationRunner, [.function(run), .number(Double(id))])
+            _ = try await plugin.runtime.call(plugin.runtime.operationRunner, [.function(run), .number(Double(id)), .nil])
         } catch {
             if context.isCancelled { throw CancellationError() }
             throw error

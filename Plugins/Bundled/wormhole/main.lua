@@ -173,18 +173,23 @@ place = basil.provider{
     error("There is no such file in this room.", 0)
   end,
 
-  receive = function(target, items, op)
+  -- Controls of the F5 / F6 dialog when copying into the top folder.
+  options = function(target)
+    if target.path ~= "/" then return nil end
+    local life, counts = {}, {}
+    for i, l in ipairs(wormhole.lifetimes) do life[i] = { l[1], l[2] } end
+    for i, n in ipairs(wormhole.downloads) do counts[i] = { n, n == 1 and "1 download" or n .. " downloads" } end
+    return {
+      { id = "lifetime", title = "Link works for", choices = life, default = 86400 },
+      { id = "downloads", title = "Downloads allowed", choices = counts, default = 100,
+        help = "Wormhole deletes the room when the time is up or the last download is used." },
+    }
+  end,
+
+  receive = function(target, items, op, options)
     if target.path ~= "/" then
       error("Copy into the top folder of Wormhole: each copy makes a new room with its own link.", 0)
     end
-    local life = {}
-    for i, l in ipairs(wormhole.lifetimes) do life[i] = l[2] end
-    local which = basil.choose("How long should the Wormhole link work?", life)
-    if not which then error("Not sent: no time was chosen.", 0) end
-    local counts = {}
-    for i, n in ipairs(wormhole.downloads) do counts[i] = n == 1 and "1 download" or n .. " downloads" end
-    local limit = basil.choose("How many downloads should the link allow?", counts)
-    if not limit then error("Not sent: no number of downloads was chosen.", 0) end
 
     local files, paths = {}, {}
     for _, top in ipairs(items) do
@@ -203,7 +208,7 @@ place = basil.provider{
     end
     if #files == 0 then error("There are no files to send: Wormhole rooms hold files, not empty folders.", 0) end
 
-    local sent = wormhole.send(files, { lifetime = wormhole.lifetimes[which][1], downloads = wormhole.downloads[limit] }, op)
+    local sent = wormhole.send(files, { lifetime = options.lifetime or 86400, downloads = options.downloads or 100 }, op)
     remember({ id = sent.id, title = title(paths), created = os.time(), expires = sent.expires, mine = true },
              { key = basil.base64.encode(sent.key), salt = basil.base64.encode(sent.salt),
                writer = basil.base64.encode(sent.writer) })
@@ -255,14 +260,17 @@ basil.column{
 }
 
 basil.command{
-  id = "open", title = "Wormhole", menu = "Net",
+  id = "open", title = "Wormhole Rooms", menu = "Net",
   run = function() basil.navigate(basil.path(place, "/")) end,
 }
 
 basil.command{
   id = "openLink", title = "Open Wormhole Link...", menu = "Net",
   run = function()
-    local text = basil.ask("Wormhole link to open:", "")
+    -- A Wormhole link on the clipboard fills the field in.
+    local copied = basil.clipboard()
+    local initial = (copied and wormhole.parseLink(copied)) and copied:gsub("^%s+", ""):gsub("%s+$", "") or ""
+    local text = basil.ask("Wormhole link to open:", initial)
     if not text then return end
     local id, key64 = wormhole.parseLink(text)
     if not id then

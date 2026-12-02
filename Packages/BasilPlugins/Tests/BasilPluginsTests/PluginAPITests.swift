@@ -200,6 +200,57 @@ import Testing
         #expect(plugin.store.get("sent")["Photos"].string == "Photos/2024/b.txt=bcd,Photos/a.txt=123")
     }
 
+    @Test func providersAddControlsToTheCopyDialog() async throws {
+        let s = try Setup()
+        try s.write("send", """
+        basil.provider{
+          id = "send", title = "Send",
+          list = function(path) return {} end,
+          options = function(target)
+            if target.path ~= "/" then return nil end
+            return {
+              { id = "hours", title = "Link works for", choices = { { 1, "1 hour" }, { 24, "24 hours" } }, default = 24,
+                help = "After that the link stops working." },
+              { id = "color", title = "Colour", choices = { "red", "green" } },
+              { id = "notify", title = "Tell me when it is downloaded", kind = "toggle", default = true },
+            }
+          end,
+          receive = function(target, items, op, options)
+            basil.store.set("got", type(options.hours) .. ":" .. tostring(options.hours) .. "," .. options.color
+              .. "," .. tostring(options.notify))
+          end,
+        }
+        """)
+        await s.enable("send")
+        let root = VFSPath(location: ProviderLocation(provider: ProviderID("plugin.send.send")), path: "/")
+        let receiver = try #require(try s.registry.provider(for: root.location) as? any ReceivingProvider)
+        let options = try await receiver.transferOptions(into: root, mode: .copy)
+        #expect(options == [
+            RemoteOption(key: "hours", title: "Link works for",
+                         kind: .choice([.init(value: "1", title: "1 hour"), .init(value: "24", title: "24 hours")], default: "24"),
+                         help: "After that the link stops working."),
+            RemoteOption(key: "color", title: "Colour",
+                         kind: .choice([.init(value: "red", title: "red"), .init(value: "green", title: "green")], default: "red")),
+            RemoteOption(key: "notify", title: "Tell me when it is downloaded", kind: .toggle(default: true)),
+        ])
+        #expect(try await receiver.transferOptions(into: root.appending("x"), mode: .copy).isEmpty)
+
+        let plugin = try #require(s.manager.plugin("send"))
+        let file = s.root.appendingPathComponent("f.txt")
+        try "x".write(to: file, atomically: true, encoding: .utf8)
+        // Chosen in the dialog: numbers stay numbers.
+        let chosen = await run(s, TransferOperation(mode: .copy, sources: [.local(file.path)], target: root, registry: s.registry,
+                                                    options: SecureCopyOptions(),
+                                                    choices: ["hours": "1", "color": "green", "notify": "false"]))
+        #expect(chosen.state == .finished, "\(chosen.log)")
+        #expect(plugin.store.get("got").string == "number:1,green,false")
+        // Without the dialog (a plugin's basil.copy): the defaults.
+        let plain = await run(s, TransferOperation(mode: .copy, sources: [.local(file.path)], target: root, registry: s.registry,
+                                                   options: SecureCopyOptions()))
+        #expect(plain.state == .finished, "\(plain.log)")
+        #expect(plugin.store.get("got").string == "number:24,red,true")
+    }
+
     @Test func aSourceChangedWhileSentFailsTheMoveAndKeepsIt() async throws {
         let s = try Setup()
         try s.write("box", Self.receiver)

@@ -511,6 +511,26 @@ extension UITestFixture {
             basil.announce("Hello " .. name .. ", cursor on " .. (ctx.pane.cursor and ctx.pane.cursor.name or "nothing"))
           end
         end }
+        -- A place that takes copies whole, with controls in the F5 dialog; what it got is listed
+        -- with the choices made.
+        local received = {}
+        local outbox = basil.provider{
+          id = "outbox", title = "Outbox",
+          list = function(path) return path.path == "/" and received or {} end,
+          options = {
+            { id = "hours", title = "Link works for", choices = { { 1, "1 hour" }, { 24, "24 hours" } }, default = 24,
+              help = "After that the link stops working." },
+            { id = "notify", title = "Tell me when it is downloaded", kind = "toggle" },
+          },
+          receive = function(target, items, op, options)
+            for _, item in ipairs(items) do
+              received[#received + 1] = { name = item.name .. " for " .. options.hours .. " hours"
+                .. (options.notify and " and notify" or ""), kind = "file", size = 1 }
+            end
+          end,
+        }
+        basil.command{ id = "outbox", title = "Open Outbox", keys = { "Ctrl+Shift+B" },
+          run = function() basil.navigate(basil.path(outbox, "/")) end }
         basil.column{ id = "length", title = "Name Length", fill = function(folder, items)
           local result = {}
           for _, item in ipairs(items) do result[item.name] = tostring(#item.name) end
