@@ -6,6 +6,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-02
+
 - Open in Finder (Cmd+Option+O, Commands menu): opens a Finder window on the active pane's folder with the selected items (or the item under the cursor) selected. It works for local folders and mounted shares.
 - LaunchBar's Instant Send (and other apps that copy the selection, such as Alfred) now gets the selected files from Basil, so sending a file to an app works. A Cmd+C typed on the keyboard still does what it is set to (Copy Name by default).
 - VoiceOver: the Settings sidebar, now called Categories, takes the keyboard focus when VoiceOver interacts with it, so Up and Down move between the sections at once. Before, a section had to be chosen with VO+Space first.
