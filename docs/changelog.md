@@ -6,6 +6,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+- VoiceOver: the Settings sidebar takes the keyboard focus when VoiceOver interacts with it, so Up and Down move between the sections at once. Before, a section had to be chosen with VO+Space first.
 - VoiceOver: Settings is less deeply nested. The window now holds the list of sections and the chosen section's scroll area directly, and that scroll area is named after the section ("Display, scroll area"). ([#5](https://github.com/Flameborn/basil/pull/5), thanks to [@trypsynth](https://github.com/trypsynth))
 - VoiceOver: each switch and stepper in Settings, Pack, Unpack, View Options, Split and the connection editor is read once ("Folders on top, switch, on"), instead of its text first and then the switch. ([#6](https://github.com/Flameborn/basil/pull/6), thanks to [@trypsynth](https://github.com/trypsynth))
 - VoiceOver: a dialog opened from the menu bar (for example Net, Connect to Server with VO+M) puts VoiceOver on its focused control instead of on the dialog itself. Connect to Server always starts in a control: the saved connections when there are any, else the Address field. ([#7](https://github.com/Flameborn/basil/pull/7), thanks to [@trypsynth](https://github.com/trypsynth))

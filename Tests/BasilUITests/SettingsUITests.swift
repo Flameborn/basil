@@ -1,11 +1,16 @@
 import XCTest
 
 extension PaneUITests {
+    /// A section's row in the Settings sidebar (a table, "Settings sections").
+    func settingsSection(_ title: String, in settings: XCUIElement) -> XCUIElement {
+        settings.tables["Settings sections"].staticTexts[title]
+    }
+
     func openSettingsSection(_ title: String) -> XCUIElement {
         leftTable.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Basil Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 3))
-        let row = settings.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", title, title)).firstMatch
+        let row = settingsSection(title, in: settings)
         XCTAssertTrue(row.waitForExistence(timeout: 2), settings.debugDescription)
         row.click()
         return settings
@@ -18,7 +23,14 @@ extension PaneUITests {
         let updates = settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Check for updates automatically'")).firstMatch
         XCTAssertTrue(updates.waitForExistence(timeout: 2), settings.debugDescription)
         XCTAssertTrue(settings.buttons["Check for Updates Now"].exists)
-        settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Search' OR value == 'Search'")).firstMatch.click()
+        // The sidebar is a list with the keyboard focus: Down and Up change the section.
+        let sidebar = settings.tables["Settings sections"]
+        XCTAssertTrue(waitFor { (sidebar.value(forKey: "hasKeyboardFocus") as? Bool) == true }, sidebar.debugDescription)
+        sidebar.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(waitFor { settings.buttons["New View"].exists }, settings.debugDescription)
+        sidebar.typeKey(.upArrow, modifierFlags: [])
+        XCTAssertTrue(waitFor { settings.buttons["Check for Updates Now"].exists }, settings.debugDescription)
+        settingsSection("Search", in: settings).click()
         let boot = settings.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH ', startup disk'")).firstMatch
         XCTAssertTrue(boot.waitForExistence(timeout: 2), settings.debugDescription)
         XCTAssertEqual(boot.value as? Int, 1)
@@ -51,7 +63,7 @@ extension PaneUITests {
         field.typeText("#000000\r")
         XCTAssertTrue(waitFor { (field.value as? String) == "#000000" }, "\(field.value ?? "")")
         // Out of the field before auditing (a field being edited confuses the audit).
-        settings.buttons["Themes"].click()
+        settingsSection("Themes", in: settings).click()
         try audit(app) { issue in
             if issue.auditType == .action, let element = issue.element,
                element.elementType == .popUpButton || element.elementType == .colorWell || !element.isEnabled { return true }

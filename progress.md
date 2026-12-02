@@ -1,6 +1,8 @@
 # Progress
 
-## Current state (2026-12-01)
+## Current state (2026-12-02)
+
+Settings sidebar keyboard focus (2026-12-02, reported: interacting with the sidebar with VoiceOver, Up and Down did nothing until VO+Space had chosen a section): the sidebar is an AppKit table (`SettingsSidebarController`) instead of a SwiftUI view that took the keyboard focus only from a click; VoiceOver now gives it the focus when it interacts with it, and it has the focus when Settings opens. Theme colours on an opaque background (the audit misread the sidebar text on the translucent material). `Theme.apply` reloading every table put the sidebar back on General; reloads no longer change the section. UI test `testSettingsSidebarGeneralAndSearch` checks Down and Up. Not changed: the same reported Up/Down reading a row twice ("A... Anubis") in the panes while VoiceOver interacts with the table; the user hears it in Settings too and suspects VoiceOver itself. A change that stopped posting the focus on cursor moves was tried and taken back, since it could not be checked by ear.
 
 Flatter Settings for VoiceOver (2026-12-01, reported: "Settings is so nested", a scroll area inside a Settings group): the split view and both hosting views (`UngroupedHostingController`) are no longer accessibility groups, so the window holds the "Settings sections" scroll area and the section's own scroll area directly. Settings forms use `settingsForm()` (grouped style, the scroll area named after the section, "Display, scroll area"). The Plugins tab lost a group around each plugin's description and status. Measured with an AX tree dump: before, window > split group > "Settings" group > scroll area > section group; now window > "Display" scroll area > section group. The Themes UI test now clicks the sidebar button to leave the field (the label "Themes" also names the scroll area now).
 

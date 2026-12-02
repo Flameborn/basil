@@ -234,7 +234,7 @@ final class PaneUITests: XCTestCase {
         leftTable.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Basil Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 3))
-        let tab = settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Navigation' OR value == 'Navigation'")).firstMatch
+        let tab = settingsSection("Navigation", in: settings)
         XCTAssertTrue(tab.waitForExistence(timeout: 2), settings.debugDescription)
         tab.click()
         let toggle = settings.descendants(matching: .any)
@@ -949,7 +949,7 @@ final class PaneUITests: XCTestCase {
         leftTable.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Basil Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 3))
-        let tab = settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Keys' OR value == 'Keys'")).firstMatch
+        let tab = settingsSection("Keys", in: settings)
         XCTAssertTrue(tab.waitForExistence(timeout: 2), settings.debugDescription)
         tab.click()
         let filter = settings.textFields["Filter commands"]
@@ -1021,7 +1021,7 @@ final class PaneUITests: XCTestCase {
         leftTable.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Basil Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 3))
-        let tab = settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Copying' OR value == 'Copying'")).firstMatch
+        let tab = settingsSection("Copying", in: settings)
         XCTAssertTrue(tab.waitForExistence(timeout: 2), settings.debugDescription)
         tab.click()
         let verify = settings.descendants(matching: .any)
@@ -1114,7 +1114,7 @@ final class PaneUITests: XCTestCase {
         leftTable.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Basil Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 3))
-        let tab = settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sounds and Speech' OR value == 'Sounds and Speech'")).firstMatch
+        let tab = settingsSection("Sounds and Speech", in: settings)
         XCTAssertTrue(tab.waitForExistence(timeout: 2), settings.debugDescription)
         tab.click()
         let speak = settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Finished: speak'")).firstMatch
@@ -1318,7 +1318,7 @@ final class PaneUITests: XCTestCase {
         leftTable.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Basil Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 3))
-        let tab = settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Editor and Terminal' OR value == 'Editor and Terminal'")).firstMatch
+        let tab = settingsSection("Editor and Terminal", in: settings)
         XCTAssertTrue(tab.waitForExistence(timeout: 2), settings.debugDescription)
         tab.click()
         let add = settings.buttons["Add Rule"]

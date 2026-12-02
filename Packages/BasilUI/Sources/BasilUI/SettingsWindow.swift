@@ -70,7 +70,7 @@ public final class SettingsWindowController: NSWindowController {
         // The sidebar and the chosen section side by side in an AppKit split view. Neither the split
         // view nor the hosting views are accessibility groups: VoiceOver finds the two scroll areas
         // (sections and the chosen section) right in the window.
-        let sidebar = UngroupedHostingController(rootView: SettingsSidebar(navigation: navigation, keys: keys))
+        let sidebar = SettingsSidebarController(navigation: navigation, keys: keys)
         let detail = UngroupedHostingController(rootView: SettingsView(store: settings, navigation: navigation, keys: keys))
         let split = NSSplitViewController()
         split.splitView.isVertical = true
@@ -84,6 +84,8 @@ public final class SettingsWindowController: NSWindowController {
         split.addSplitViewItem(NSSplitViewItem(viewController: detail))
         split.splitView.setAccessibilityElement(false)
         window.contentViewController = split
+        window.initialFirstResponder = sidebar.table
+        window.autorecalculatesKeyViewLoop = true
         if !window.setFrameUsingName("BasilSettingsWindow") { window.center() }
         // A frame saved before a tab was added can be too narrow for all tabs.
         let content = window.contentRect(forFrameRect: window.frame)
@@ -133,58 +135,160 @@ final class SettingsNSWindow: NSWindow {
     }
 }
 
-/// The sections of Settings; Up and Down move between them, Tab goes into the section. Drawn
-/// by Basil (not a List): the system draws a selected row white on the accent colour, under
-/// 4.5 to 1; here it is white on the cursor colour (5.8 to 1 and more).
-struct SettingsSidebar: View {
-    @Bindable var navigation: SettingsNavigation
-    let keys: KeysModel?
-    @FocusState private var focused: Bool
+/// The sections of Settings: an AppKit table, so VoiceOver treats it as a list it can interact
+/// with, and interacting with it gives it the keyboard focus (Up and Down then move between the
+/// sections at once, like the sidebar of System Settings). The SwiftUI sidebar before took the
+/// keyboard focus only from a click or VO+Space. Tab goes into the section. The selected row is
+/// drawn by Basil: the system draws it white on the accent colour, under 4.5 to 1; here it is
+/// the cursor colours (5.8 to 1 and more).
+final class SettingsSidebarController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+    private let navigation: SettingsNavigation
+    private let sections: [SettingsTab]
+    let table = SettingsSidebarTable()
 
-    var body: some View {
-        let sections = SettingsView.sections(keys: keys)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(sections, id: \.self) { tab in
-                    let selected = tab == navigation.tab
-                    Text(tab.title)
-                        .foregroundStyle(selected ? Color.white : Color.primary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(selected ? Color(nsColor: Theme.cursorBackground) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            navigation.tab = tab
-                            focused = true
-                        }
-                        .accessibilityElement()
-                        .accessibilityLabel(tab.title)
-                        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-                        .accessibilityAction { navigation.tab = tab }
-                }
-            }
-            .padding(10)
-        }
-        .focusable()
-        .focused($focused)
-        .focusEffectDisabled(false)
-        .onKeyPress(.upArrow) { move(-1, in: sections) }
-        .onKeyPress(.downArrow) { move(1, in: sections) }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Settings sections")
-        .accessibilityIdentifier("settings.sections")
-        .frame(minWidth: 180)
-        .onAppear { focused = true }
+    init(navigation: SettingsNavigation, keys: KeysModel?) {
+        self.navigation = navigation
+        self.sections = SettingsView.sections(keys: keys)
+        super.init(nibName: nil, bundle: nil)
     }
 
-    private func move(_ step: Int, in sections: [SettingsTab]) -> KeyPress.Result {
-        guard let index = sections.firstIndex(of: navigation.tab) else { return .ignored }
-        let next = min(max(index + step, 0), sections.count - 1)
-        navigation.tab = sections[next]
-        Announcement.post(sections[next].title)
-        return .handled
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func loadView() {
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Section"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.style = .plain
+        table.rowHeight = 26
+        table.intercellSpacing = NSSize(width: 0, height: 2)
+        // Theme colours on an opaque background: on the sidebar's translucent material the
+        // accessibility audit misreads the text's contrast.
+        table.backgroundColor = Theme.paneBackground
+        table.focusRingType = .none
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityLabel("Settings sections")
+        table.setAccessibilityIdentifier("settings.sections")
+
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = true
+        scroll.backgroundColor = Theme.paneBackground
+        scroll.contentInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+        scroll.automaticallyAdjustsContentInsets = false
+        // The table speaks for the sections; its scroll area would only be one more stop.
+        scroll.setAccessibilityElement(false)
+        view = scroll
+        selectCurrentTab()
+        followNavigation()
+        table.afterReload = { [weak self] in self?.selectCurrentTab() }
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        view.window?.makeFirstResponder(table)
+    }
+
+    /// `SettingsWindowController.show(tab:)` changes the tab from outside.
+    private func followNavigation() {
+        withObservationTracking { _ = navigation.tab } onChange: { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.selectCurrentTab()
+                    self?.followNavigation()
+                }
+            }
+        }
+    }
+
+    private func selectCurrentTab() {
+        guard let row = sections.firstIndex(of: navigation.tab), row != table.selectedRow else { return }
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        table.scrollRowToVisible(row)
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { sections.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let id = NSUserInterfaceItemIdentifier("SectionCell")
+        let cell = tableView.makeView(withIdentifier: id, owner: nil) as? SettingsSidebarCell ?? SettingsSidebarCell(identifier: id)
+        cell.textField?.stringValue = sections[row].title
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        SettingsSidebarRowView()
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        // A reload (Theme.apply reloads every table) must not change the section.
+        guard !table.isReloading else { return }
+        let row = table.selectedRow
+        guard row >= 0, row < sections.count, navigation.tab != sections[row] else { return }
+        navigation.tab = sections[row]
+    }
+}
+
+final class SettingsSidebarTable: NSTableView {
+    // Keyboard focus in the sidebar: VoiceOver's "keyboard focus follows the VoiceOver cursor"
+    // puts it here when the VoiceOver cursor enters the list.
+    override var acceptsFirstResponder: Bool { true }
+
+    private(set) var isReloading = false
+    /// Called after a reload puts the current section back.
+    var afterReload: (() -> Void)?
+
+    override func reloadData() {
+        isReloading = true
+        super.reloadData()
+        isReloading = false
+        afterReload?()
+    }
+}
+
+final class SettingsSidebarCell: NSTableCellView {
+    init(identifier: NSUserInterfaceItemIdentifier) {
+        super.init(frame: .zero)
+        self.identifier = identifier
+        let label = NSTextField(labelWithString: "")
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.lineBreakMode = .byTruncatingTail
+        label.textColor = Theme.text
+        addSubview(label)
+        textField = label
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -10),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet { textField?.textColor = backgroundStyle == .emphasized ? Theme.cursorText : Theme.text }
+    }
+}
+
+/// The selected section in the cursor colour, also while the focus is in the section.
+final class SettingsSidebarRowView: NSTableRowView {
+    // Rows are always operable; without this, accessibility reports them as disabled.
+    override func isAccessibilityEnabled() -> Bool { true }
+
+    override var isEmphasized: Bool {
+        get { true }
+        set {}
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        Theme.cursorBackground.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
     }
 }
 
