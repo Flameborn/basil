@@ -945,9 +945,9 @@ struct ConnectionEditor: View {
     private func optionControl(_ option: RemoteOption, _ binding: Binding<ConnectionDraft>) -> some View {
         switch option.kind {
         case .toggle:
-            Toggle(option.title, isOn: Binding(
+            Toggle(isOn: Binding(
                 get: { binding.wrappedValue.option(option) == "true" },
-                set: { binding.wrappedValue.options[option.key] = $0 ? "true" : "false" }))
+                set: { binding.wrappedValue.options[option.key] = $0 ? "true" : "false" })) { ControlLabel(option.title) }
                 .accessibilityLabel(option.title)
         case .choice(let choices, _):
             Picker(option.title, selection: Binding(

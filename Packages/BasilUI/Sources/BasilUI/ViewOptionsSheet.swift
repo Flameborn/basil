@@ -122,9 +122,9 @@ struct ViewOptionsView: View {
                     .accessibilityLabel("List view")
                     ForEach(model.columnChoices.filter { $0.id != .name }, id: \.id) { spec in
                         let title = model.title(of: spec.id)
-                        Toggle("Show \(title) column", isOn: Binding(
+                        Toggle(isOn: Binding(
                             get: { spec.isVisible },
-                            set: { model.setColumn(spec.id, visible: $0) }))
+                            set: { model.setColumn(spec.id, visible: $0) })) { ControlLabel("Show \(title) column") }
                             .accessibilityLabel("Show \(title) column")
                     }
                     Text("The Name column always shows. Choosing another view goes back to its own columns.")
@@ -144,9 +144,9 @@ struct ViewOptionsView: View {
                     }
                     .accessibilityLabel("Order")
                     .disabled(model.sortKey == .unsorted)
-                    Toggle("Folders on top", isOn: Binding(get: { model.foldersFirst }, set: { model.setFoldersFirst($0) }))
+                    Toggle(isOn: Binding(get: { model.foldersFirst }, set: { model.setFoldersFirst($0) })) { ControlLabel("Folders on top") }
                         .accessibilityLabel("Folders on top")
-                    Toggle("Show hidden files", isOn: Binding(get: { model.showHidden }, set: { model.setShowHidden($0) }))
+                    Toggle(isOn: Binding(get: { model.showHidden }, set: { model.setShowHidden($0) })) { ControlLabel("Show hidden files") }
                         .accessibilityLabel("Show hidden files")
                 }
                 Section(header: Self.header("Dates and sizes")) {
@@ -166,9 +166,9 @@ struct ViewOptionsView: View {
                         ForEach(TimeFormat.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .accessibilityLabel("Time")
-                    Toggle("Relative dates in the last week", isOn: Binding(
+                    Toggle(isOn: Binding(
                         get: { model.date.relative },
-                        set: { var d = model.date; d.relative = $0; model.setDate(d) }))
+                        set: { var d = model.date; d.relative = $0; model.setDate(d) })) { ControlLabel("Relative dates in the last week") }
                         .accessibilityLabel("Relative dates in the last week")
                     Text("Example: \(model.dateExample)")
                         .foregroundStyle(Theme.secondaryTextColor)

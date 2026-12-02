@@ -246,7 +246,7 @@ final class PaneUITests: XCTestCase {
             print("AUDIT navigation settings: \(issue.auditType) \(issue.compactDescription) element=\(issue.element?.debugDescription.prefix(300) ?? "nil")")
             return false
         }
-        toggle.click()
+        toggle.clickToggle()
         XCTAssertTrue(waitFor { (toggle.value as? Int) == 1 })
         settings.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(waitFor { !settings.exists })
@@ -556,7 +556,7 @@ final class PaneUITests: XCTestCase {
             // The form scrolls: bring the switch above the sheet's buttons first.
             let form = sheet.scrollViews.firstMatch
             for _ in 0..<10 where control.frame.maxY > form.frame.maxY - 4 { form.scroll(byDeltaX: 0, deltaY: -120) }
-            control.click()
+            control.clickToggle()
             XCTAssertTrue(waitFor { (control.value as? Int) != before }, "\(name): \(control.debugDescription)")
         }
         XCTAssertTrue(waitFor { sheet.buttons["Reset to Global Settings"].exists }, sheet.debugDescription)
@@ -2033,7 +2033,7 @@ final class PaneUITests: XCTestCase {
         let testAfter = sheet.checkBoxes["Test archive after packing"].exists ? sheet.checkBoxes["Test archive after packing"]
             : sheet.switches["Test archive after packing"]
         XCTAssertTrue(testAfter.exists, sheet.debugDescription)
-        testAfter.click()
+        testAfter.clickToggle()
         sheet.buttons["Pack"].click()
         XCTAssertTrue(waitFor { self.names(in: self.rightTable) == ["song.zip"] }, "\(names(in: rightTable))")
         // The test runs as its own queue item once packing is done.
@@ -2077,10 +2077,10 @@ final class PaneUITests: XCTestCase {
         app.typeText("basil")
         XCTAssertTrue(waitFor { toggle("Encrypt file names").exists }, sheet.debugDescription)
         XCTAssertTrue(toggle("Remember in Keychain").exists)
-        toggle("Show password").click()
+        toggle("Show password").clickToggle()
         XCTAssertTrue(waitFor { sheet.textFields["Password"].exists && (sheet.textFields["Password"].value as? String) == "basil" },
                       sheet.debugDescription)
-        toggle("Encrypt file names").click()
+        toggle("Encrypt file names").clickToggle()
         // Out of every text field before auditing (an edited field reports Parent/Child mismatch).
         func editing() -> Bool {
             (sheet.textFields.allElementsBoundByIndex + sheet.secureTextFields.allElementsBoundByIndex)
@@ -2285,5 +2285,14 @@ extension XCTestCase {
             return s.children.contains(where: contains)
         }
         return !contains(root)
+    }
+}
+
+extension XCUIElement {
+    /// Clicks a switch on the switch itself: a switch in a grouped form spans its row, because its
+    /// label is part of it for VoiceOver, and the middle of the row is the label text.
+    func clickToggle() {
+        guard elementType == .switch else { return click() }
+        coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -12, dy: 0)).click()
     }
 }

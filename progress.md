@@ -4,6 +4,8 @@
 
 Flatter Settings for VoiceOver (2026-12-01, reported: "Settings is so nested", a scroll area inside a Settings group): the split view and both hosting views (`UngroupedHostingController`) are no longer accessibility groups, so the window holds the "Settings sections" scroll area and the section's own scroll area directly. Settings forms use `settingsForm()` (grouped style, the scroll area named after the section, "Display, scroll area"). The Plugins tab lost a group around each plugin's description and status. Measured with an AX tree dump: before, window > split group > "Settings" group > scroll area > section group; now window > "Display" scroll area > section group. The Themes UI test now clicks the sidebar button to leave the field (the label "Themes" also names the scroll area now).
 
+Switch and stepper labels spoken once (2026-12-01, reported: "duplicated labels"): in grouped forms (Settings, Pack, Unpack, View Options, Split, the connection editor) every switch and stepper has its text as `ControlLabel` (hidden from VoiceOver) plus its accessibility label, so VoiceOver no longer reads the text and then "Folders on top, switch". Pop-ups unchanged. Checked with an AX dump of every Settings tab (no switch or stepper text left as its own element, none unnamed) and the UI tests of those sheets. `testDropboxConnectionEditorAndSignInSheet` fails on master too ("Dropbox" matches two menu items).
+
 Tabs with one tab (2026-11-29, reported: with no tabs, Ctrl+Tab put VoiceOver on the scroll bar): Close Tab, Next Tab and Previous Tab are no longer disabled with one tab, so Cmd+W, Ctrl+Tab and Ctrl+Shift+Tab reach the pane and say "Only one tab" (was "This is the only tab", user asked for a brief message). The disabled command let AppKit use Ctrl+Tab to move the keyboard focus to the next control, the scroller.
 
 Immediate speech (2026-11-29, third report: "Space does not interrupt, speech is queued up"; user pointed at a VoiceOver Lua library that speaks through AppleScript, asked for no permissions if possible):
@@ -93,6 +95,8 @@ Also on 2026-11-22: a TC-style pane context menu (right click, VO+Shift+M, Shift
 ## Decisions log
 
 - 2026-12-01 (user answer): In Settings forms the section groups stay (heading, then an unnamed group with the controls). Removing them would lose the grouped look; naming them was not wanted either.
+
+- 2026-12-01 (user answers): Switches stay switches (not checkboxes) and are one VoiceOver stop with their label. This reads less than macOS: System Settings reads the text and then the switch (checked with an AX dump of Desktop and Dock and by ear by the user), and the user chose fewer stops for switches. Pop-ups keep a separate visible label text before them plus the pop-up named by it, as in System Settings and VoiceOver Utility.
 
 - 2026-11-29 (user request, details decided by Claude): Eject Volume is Cmd+Shift+E, in Commands > Locations. Panes and tabs on the volume go to the home folder (like Disconnect) and stay there when ejecting fails. A disk is ejected whole only when the volume is its only mounted one; otherwise just that volume is unmounted. Change if wrong.
 

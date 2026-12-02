@@ -55,7 +55,7 @@ struct UnpackView: View {
                 TextField("Unpack to", text: $model.targetPath)
                     .accessibilityLabel("Unpack to")
                     .focused($targetFocused)
-                Toggle("Extract into its own folder when the archive has several items at the top", isOn: $model.ownFolder)
+                Toggle(isOn: $model.ownFolder) { ControlLabel("Extract into its own folder when the archive has several items at the top") }
                     .accessibilityLabel("Extract into its own folder when the archive has several items at the top")
                 if model.ownFolder {
                     Text("An archive with one folder or one file at the top is unpacked as it is; one with several items gets a folder named after the archive.")
@@ -67,14 +67,14 @@ struct UnpackView: View {
                 Text("Leave empty for all files, or type masks like *.jpg;*.png, with exclusions after |.")
                     .font(.callout)
                     .foregroundStyle(Theme.secondaryTextColor)
-                Toggle("Unpack folder paths", isOn: $model.paths)
+                Toggle(isOn: $model.paths) { ControlLabel("Unpack folder paths") }
                     .accessibilityLabel("Unpack folder paths")
                 if !model.paths {
                     Text("Every file goes straight into the target folder, without the folders it is in.")
                         .font(.callout)
                         .foregroundStyle(Theme.secondaryTextColor)
                 }
-                Toggle("Delete archive after unpacking", isOn: $model.deleteAfter)
+                Toggle(isOn: $model.deleteAfter) { ControlLabel("Delete archive after unpacking") }
                     .accessibilityLabel("Delete archive after unpacking")
                 if model.canTrash {
                     Picker("How to delete", selection: $model.deletePermanently) {
