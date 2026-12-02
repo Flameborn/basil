@@ -1,0 +1,66 @@
+# Changelog entries for pull requests.
+#
+# While a pull request is open: checks that its description has a "## Changelog" section
+# (or the "no changelog" label) and shows the entries that will be added.
+# When it is merged on GitHub: adds those entries to the Unreleased section of
+# docs/changelog.md, crediting the author, and pushes that to master.
+#
+# Safety: this runs on pull_request_target, so it has a write token, but it never checks out
+# or runs the pull request's code. It checks out master and reads only the event's data.
+name: Changelog
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled, closed]
+    branches: [master]
+
+concurrency:
+  group: changelog-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          persist-credentials: false
+      - name: Check the Changelog section
+        run: python3 scripts/changelog-pr.py --check --event "$GITHUB_EVENT_PATH"
+
+  record:
+    if: github.event.action == 'closed' && github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: changelog-record
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+      - name: Add the entries to docs/changelog.md
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python3 scripts/changelog-pr.py --event "$GITHUB_EVENT_PATH"
+          if git diff --quiet -- docs/changelog.md; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Changelog for pull request #$NUMBER" -- docs/changelog.md
+          for attempt in 1 2 3 4 5; do
+            if git push -q origin HEAD:master; then exit 0; fi
+            sleep $((attempt * 3))
+            git pull -q --rebase origin master
+          done
+          echo "Could not push the changelog entry." >&2
+          exit 1

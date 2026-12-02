@@ -70,7 +70,12 @@ grep -q '^## Unreleased *$' "$changelog" || fail "$changelog has no '## Unreleas
 notes="$(mktemp "${TMPDIR:-/tmp}/basil-notes.XXXXXX")"
 awk '/^## Unreleased *$/ { on = 1; next } on && /^## / { exit } on { print }' "$changelog" \
     | sed -e '/./,$!d' | awk '{ lines[NR] = $0 } END { n = NR; while (n > 0 && lines[n] ~ /^[[:space:]]*$/) n--; for (i = 1; i <= n; i++) print lines[i] }' \
+    | sed -E \
+        -e 's#\[\#([0-9]+)\]\(https://github\.com/[^)]*/pull/[0-9]+\)#\#\1#g' \
+        -e 's#\[@([A-Za-z0-9-]+)\]\(https://github\.com/[A-Za-z0-9-]+\)#@\1#g' \
     >"$notes"
+# Pull request links and contributor names are plain "#12" and "@user" in the release notes:
+# GitHub links them there, mentions the contributors and lists them under the release.
 [ -s "$notes" ] || fail "the Unreleased section of $changelog is empty; write what changed first"
 
 echo "Releasing Basil $version (build $build), current $current"

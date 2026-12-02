@@ -2,12 +2,18 @@
 
 Write new entries under "Unreleased" as you go. `scripts/release.sh` turns that section into the next version's notes.
 
+Entries for merged pull requests are added by the Changelog workflow from the pull request's description, with a link and the contributor's name (see CONTRIBUTING.md).
+
 ## Unreleased
+
+- VoiceOver: Settings is less deeply nested. The window now holds the list of sections and the chosen section's scroll area directly, and that scroll area is named after the section ("Display, scroll area"). ([#5](https://github.com/Flameborn/basil/pull/5), thanks to [@trypsynth](https://github.com/trypsynth))
+- VoiceOver: each switch and stepper in Settings, Pack, Unpack, View Options, Split and the connection editor is read once ("Folders on top, switch, on"), instead of its text first and then the switch. ([#6](https://github.com/Flameborn/basil/pull/6), thanks to [@trypsynth](https://github.com/trypsynth))
+- VoiceOver: a dialog opened from the menu bar (for example Net, Connect to Server with VO+M) puts VoiceOver on its focused control instead of on the dialog itself. Connect to Server always starts in a control: the saved connections when there are any, else the Address field. ([#7](https://github.com/Flameborn/basil/pull/7), thanks to [@trypsynth](https://github.com/trypsynth))
 
 ## 0.4.0 - 2026-11-29
 
-- Finished copies and moves play the sound Finder plays (Volume Mount), Move to Trash plays "drag to trash" and Delete plays "empty trash". Settings, Sounds and Speech also lists the system's CoreAudio sounds. Completion sounds still at the old default change once; your own sounds and speech settings are kept.
-- Selection commands: Select All is Cmd+A and Cmd+Numpad Plus, Select All Folders sits next to Select All Files in Mark, and Shift+Home / Shift+End (or Option+Shift+Up / Down) select from the cursor to the first or last item and move the cursor there. Select Group, Deselect Group, Invert, Restore and the same-extension commands also have main-keyboard keys: Cmd+Equals, Cmd+Minus, Cmd+Shift+8, Cmd+Slash and Option+Equals / Option+Minus.
+- Finished copies and moves play the sound Finder plays (Volume Mount), Move to Trash plays "drag to trash" and Delete plays "empty trash". Settings, Sounds and Speech also lists the system's CoreAudio sounds. Completion sounds still at the old default change once; your own sounds and speech settings are kept. ([#2](https://github.com/Flameborn/basil/pull/2), thanks to [@pitermach](https://github.com/pitermach))
+- Selection commands: Select All is Cmd+A and Cmd+Numpad Plus, Select All Folders sits next to Select All Files in Mark, and Shift+Home / Shift+End (or Option+Shift+Up / Down) select from the cursor to the first or last item and move the cursor there. Select Group, Deselect Group, Invert, Restore and the same-extension commands also have main-keyboard keys: Cmd+Equals, Cmd+Minus, Cmd+Shift+8, Cmd+Slash and Option+Equals / Option+Minus. ([#1](https://github.com/Flameborn/basil/pull/1), thanks to [@pitermach](https://github.com/pitermach))
 - Moving the cursor with VoiceOver in folders with thousands of items no longer waits, and each item is read once. Before, VoiceOver fetched every item of the folder on each key press, read the row at once and then a second time more than half a second later, and also held back what Basil said meanwhile (Space's "Selected" came only after that). This happened in big folders anywhere, but was most noticeable on network volumes.
 - Eject Volume (Cmd+Shift+E, Commands, Locations): ejects the disk, disk image or mounted share the active pane shows, like Finder. Panes and tabs on it go to the home folder first. A disk is ejected whole when this is its only mounted volume, so it can be unplugged; a volume that shares its disk with other mounted volumes is only unmounted. The result, or the reason it could not be ejected, is spoken. The startup disk is refused.
 - SFTP no longer asks for the passphrase of an encrypted key the server would not accept (it asked three times before the password); like ssh, the key is offered to the server first.

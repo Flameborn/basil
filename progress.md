@@ -96,6 +96,8 @@ Also on 2026-11-22: a TC-style pane context menu (right click, VO+Shift+M, Shift
 
 ## Decisions log
 
+- 2026-12-02 (user request, details decided by Claude, change if wrong): Contributions follow `CONTRIBUTING.md`. Contributors do not edit docs/changelog.md; they write a "## Changelog" section in the pull request (template in `.github/pull_request_template.md`), checked by the Changelog workflow while the pull request is open (label "no changelog" or "None" skips). On merge on GitHub the workflow (`pull_request_target`, never runs the pull request's code) adds the entries to Unreleased through `scripts/changelog-pr.py` with "([#N](link), thanks to [@user](link))" (no thanks for the owner or bots; the title when the section is missing; a pull request already in the changelog is skipped) and pushes to master as github-actions. `release.sh` turns those links into plain #N and @user in the GitHub release notes, so GitHub mentions and lists contributors. Pull requests 5, 6 and 7 (trypsynth) were merged locally with merge commits and their entries written by hand; Pitermach's 1 and 2 were credited in 0.4.0.
+
 - 2026-12-01 (user answer): In Settings forms the section groups stay (heading, then an unnamed group with the controls). Removing them would lose the grouped look; naming them was not wanted either.
 
 - 2026-12-01 (user answers): Switches stay switches (not checkboxes) and are one VoiceOver stop with their label. This reads less than macOS: System Settings reads the text and then the switch (checked with an AX dump of Desktop and Dock and by ear by the user), and the user chose fewer stops for switches. Pop-ups keep a separate visible label text before them plus the pop-up named by it, as in System Settings and VoiceOver Utility.

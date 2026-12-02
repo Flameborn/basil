@@ -111,7 +111,7 @@ scripts/release.sh minor      # 0.1.0 -> 0.2.0 (also patch, major, or an exact x
 scripts/release.sh patch --dry-run   # build the DMG and show the notes, change nothing
 ```
 
-The version is `CFBundleShortVersionString` in `project.yml`; the build number goes up with each release. Write changes under `## Unreleased` in `docs/changelog.md` as you go. `release.sh` renames that section to the new version and date, builds the DMG, commits, tags `v<version>`, pushes, and publishes a GitHub release with the DMG and those entries as notes (needs `gh auth login`, a clean tree on master and in step with origin). The Dropbox app key, when set, is built into the DMG; that is fine, it is not a secret.
+The version is `CFBundleShortVersionString` in `project.yml`; the build number goes up with each release. Write changes under `## Unreleased` in `docs/changelog.md` as you go. `release.sh` renames that section to the new version and date, builds the DMG, commits, tags `v<version>`, pushes, and publishes a GitHub release with the DMG and those entries as notes (needs `gh auth login`, a clean tree on master and in step with origin). Merged pull requests add their own entries, with the contributor's name, through the Changelog workflow (see [CONTRIBUTING.md](CONTRIBUTING.md)); in the release notes those names become GitHub mentions. The Dropbox app key, when set, is built into the DMG; that is fine, it is not a secret.
 
 The DMG is signed with your local identity, not notarized, so on another Mac Gatekeeper blocks the first launch: right-click Basil and choose Open, or run `xattr -dr com.apple.quarantine /Applications/Basil.app`.
 
@@ -149,6 +149,10 @@ scripts/      bootstrap and test helper scripts
 ```
 
 `CLAUDE.md` describes the architecture in detail, and `progress.md` tracks milestones and decisions.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the ground rules (VoiceOver first, no decorative symbols, copy integrity), how to set up and test, and how changelog entries and contributor credits are made from pull requests.
 
 ## License
 
