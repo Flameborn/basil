@@ -207,6 +207,9 @@ enum BuiltinCommands {
             C(id: "tools.terminal", title: "Open Terminal Here", defaultKeys: [K(.character("t"), [.command, .shift])]) { _ in
                 w?.openTerminal()
             },
+            C(id: "tools.finder", title: "Open in Finder", defaultKeys: [K(.character("o"), [.command, .option])]) { _ in
+                w?.openInFinder()
+            },
             C(id: "file.pack", title: "Pack", defaultKeys: [K(.function(5), .option)]) { _ in w?.packItems() },
             C(id: "file.unpack", title: "Unpack...", defaultKeys: [K(.function(9), .option)]) { _ in w?.unpackArchives() },
             // Split and combine like TC (no default keys there either).

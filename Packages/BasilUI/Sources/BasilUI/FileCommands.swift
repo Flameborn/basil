@@ -281,6 +281,16 @@ extension MainWindowController {
         }
     }
 
+    /// Cmd+Option+O: shows the current pane's folder in a Finder window.
+    func openInFinder() {
+        guard let directory = providers.localPath(of: activePane.model.directory) else {
+            return announce("Only local folders and folders on mounted shares can be opened in Finder")
+        }
+        if !NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: directory.path) {
+            announce("Could not open \(directory.path) in Finder")
+        }
+    }
+
     /// Opens a local file in `app` (a path to an .app bundle), or the editor chosen in Settings
     /// (or the system default app) when `app` is nil.
     func openInEditor(_ path: VFSPath, app: String? = nil) {

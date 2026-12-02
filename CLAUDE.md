@@ -265,7 +265,7 @@ Sync compares two directories (left and right panes), optionally including subdi
   - Cmd+, opens Settings (General first), Cmd+W closes it (only the settings window: the main menu has no Close item, so Cmd+W never closes the main window). Cmd+Shift+J opens or closes the operation queue panel. Cmd+J opens View Options (see "View Options").
   - Shift+F5 duplicates (`file.duplicate`, `TransferOperation(duplicating:)`): each item is copied next to itself as "name (2).ext" (first free number, picked when the item runs; folders keep dots); several items ask once. Not inside archives yet.
   - F5 copy and F6 move (sheet with the target path, prefilled with the other pane; relative paths and ~ work), Shift+F6 rename (sheet, name without extension preselected; with more than one item selected it opens Multi-Rename), Shift+F4 new file (sheet prefilled with the cursor file's name; an existing file is just opened; otherwise `NewFileOperation` creates it, rw-r--r--, then it opens in the editor), F7 new folder, F8 or Forward Delete moves to the Trash, Shift+F8 or Shift+Forward Delete deletes permanently. Each confirms in a sheet and runs in the queue. Without items they say "No items".
-  - F3 Quick Look, F4 edit, Cmd+Shift+T opens a terminal in the current folder (see "F3 / F4 / terminal").
+  - F3 Quick Look, F4 edit, Cmd+Shift+T opens a terminal in the current folder (see "F3 / F4 / terminal"), Cmd+Option+O shows the current folder in Finder (`tools.finder`, Commands menu; local folders and mounted shares).
   - Cmd+M opens the Multi-Rename tool.
   - Option+F7 opens Find Files (see "Find Files").
   - Left or Right opens the pane's command line (see "Command line").
