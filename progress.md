@@ -100,6 +100,8 @@ Also on 2026-11-22: a TC-style pane context menu (right click, VO+Shift+M, Shift
 
 ## Decisions log
 
+- 2026-12-02 (user request): Cmd+C posted by another app (LaunchBar's Instant Send, Alfred, Keyboard Maestro: the event's source process ID is not 0 and not Basil) puts the selected or cursor items on the clipboard as files, like Finder, silently; items without a local file fall back to the bound command. A Cmd+C typed on the keyboard still runs whatever it is bound to (Copy Name by default).
+
 - 2026-12-02 (user request, details decided by Claude, change if wrong): Contributions follow `CONTRIBUTING.md`. Contributors do not edit docs/changelog.md; they write a "## Changelog" section in the pull request (template in `.github/pull_request_template.md`), checked by the Changelog workflow while the pull request is open (label "no changelog" or "None" skips). On merge on GitHub the workflow (`pull_request_target`, never runs the pull request's code) adds the entries to Unreleased through `scripts/changelog-pr.py` with "([#N](link), thanks to [@user](link))" (no thanks for the owner or bots; the title when the section is missing; a pull request already in the changelog is skipped) and pushes to master as github-actions. `release.sh` turns those links into plain #N and @user in the GitHub release notes, so GitHub mentions and lists contributors. Pull requests 5, 6 and 7 (trypsynth) were merged locally with merge commits and their entries written by hand; Pitermach's 1 and 2 were credited in 0.4.0.
 
 - 2026-12-01 (user answer): In Settings forms the section groups stay (heading, then an unnamed group with the controls). Removing them would lose the grouped look; naming them was not wanted either.

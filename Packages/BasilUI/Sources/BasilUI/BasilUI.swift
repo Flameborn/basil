@@ -344,6 +344,13 @@ extension MainWindowController: PaneViewControllerDelegate {
 
     func pane(_ pane: PaneViewController, perform chord: KeyChord) -> Bool {
         if pane.side != activeSide { setActive(pane.side) }
+        // Another app asking for the selection (LaunchBar's Instant Send, Alfred, Keyboard
+        // Maestro) posts Cmd+C and reads the clipboard: it gets the files, like from Finder.
+        // A Cmd+C typed on the keyboard still runs whatever command it is bound to.
+        if chord == KeyChord(.character("c"), .command), NSApp.currentEvent?.isPostedByAnotherApp == true,
+           copyFilesForAnotherApp() {
+            return true
+        }
         let handled = commands.perform(chord, in: self)
         // Space, Cmd+A and friends change what the Quick Look panel shows.
         if handled { quickLook.paneChanged(activePane) }

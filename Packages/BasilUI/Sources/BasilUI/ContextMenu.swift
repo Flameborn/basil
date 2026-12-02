@@ -69,6 +69,15 @@ enum ContextMenuCommands {
     }
 }
 
+extension NSEvent {
+    /// A key event posted by another process (CGEventPost or System Events), not typed on a
+    /// keyboard: hardware events carry process ID 0.
+    var isPostedByAnotherApp: Bool {
+        guard let pid = cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) else { return false }
+        return pid != 0 && pid != Int64(ProcessInfo.processInfo.processIdentifier)
+    }
+}
+
 extension FileItem {
     /// The path as people write it: "/Users/erion/a.txt", "/Users/erion/a.zip/docs/b.txt" inside an
     /// archive (like TC), "dropbox://erion@example.com/Photos" on a server.
@@ -122,6 +131,18 @@ extension MainWindowController {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(items.map(text).joined(separator: "\n"), forType: .string)
         announce(items.count == 1 ? "\(what) copied" : "\(items.count) \(what.lowercased())s copied")
+    }
+
+    /// The selected items (or the cursor item) as files on the clipboard, like Finder's Copy, for
+    /// another app that posted Cmd+C to get the selection. Silent: that app is showing its own UI.
+    /// False when no item has a local file (servers, archives), so the bound command runs instead.
+    func copyFilesForAnotherApp() -> Bool {
+        let urls = targetItems.compactMap { item in
+            providers.localPath(of: item.path).map { NSURL(fileURLWithPath: $0.path) }
+        }
+        guard !urls.isEmpty else { return false }
+        NSPasteboard.general.clearContents()
+        return NSPasteboard.general.writeObjects(urls)
     }
 
     /// Copy Link: the provider's shared link of each selected item (or the cursor item), one per
