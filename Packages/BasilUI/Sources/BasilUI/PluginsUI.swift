@@ -121,9 +121,9 @@ struct PluginSettings: View {
                 let title = entry.manifest.map { "\($0.name) \($0.version)" } ?? entry.name
                 let status = Self.status(entry)
                 Section {
-                    Toggle(title, isOn: Binding(get: { entry.isEnabled }, set: { on in
+                    Toggle(isOn: Binding(get: { entry.isEnabled }, set: { on in
                         Task { await manager.setEnabled(entry.id, on) }
-                    }))
+                    })) { ControlLabel(title) }
                     .accessibilityLabel(title)
                     .disabled(entry.manifest == nil)
                     VStack(alignment: .leading, spacing: 4) {

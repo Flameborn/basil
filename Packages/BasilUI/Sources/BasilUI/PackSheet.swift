@@ -93,7 +93,7 @@ struct PackView: View {
                     .accessibilityLabel("Compression")
                 }
                 if model.format?.solid == true {
-                    Toggle("Solid archive", isOn: $model.solid)
+                    Toggle(isOn: $model.solid) { ControlLabel("Solid archive") }
                         .accessibilityLabel("Solid archive")
                 }
                 if model.format?.encryption == true {
@@ -105,14 +105,14 @@ struct PackView: View {
                         }
                     }
                     .accessibilityLabel("Password")
-                    Toggle("Show password", isOn: $model.showPassword)
+                    Toggle(isOn: $model.showPassword) { ControlLabel("Show password") }
                         .accessibilityLabel("Show password")
                     if model.encryptionPassword != nil {
                         if model.format?.nameEncryption == true {
-                            Toggle("Encrypt file names", isOn: $model.encryptNames)
+                            Toggle(isOn: $model.encryptNames) { ControlLabel("Encrypt file names") }
                                 .accessibilityLabel("Encrypt file names")
                         }
-                        Toggle("Remember in Keychain", isOn: $model.rememberPassword)
+                        Toggle(isOn: $model.rememberPassword) { ControlLabel("Remember in Keychain") }
                             .accessibilityLabel("Remember in Keychain")
                     }
                     Text(model.encryptionPassword == nil ? "Leave the password empty for an archive that is not encrypted."
@@ -120,19 +120,19 @@ struct PackView: View {
                         .font(.callout)
                         .foregroundStyle(Theme.secondaryTextColor)
                 }
-                Toggle("Store folder paths", isOn: $model.storePaths)
+                Toggle(isOn: $model.storePaths) { ControlLabel("Store folder paths") }
                     .accessibilityLabel("Store folder paths")
-                Toggle("One archive per item", isOn: $model.perItem)
+                Toggle(isOn: $model.perItem) { ControlLabel("One archive per item") }
                     .accessibilityLabel("One archive per item")
                 if model.format?.storesContents != false {
-                    Toggle("Move to archive", isOn: $model.moveToArchive)
+                    Toggle(isOn: $model.moveToArchive) { ControlLabel("Move to archive") }
                         .accessibilityLabel("Move to archive")
                 } else {
                     Text("A file list holds names, sizes and dates, not the files. It can be browsed like a folder.")
                         .font(.callout)
                         .foregroundStyle(Theme.secondaryTextColor)
                 }
-                Toggle("Test archive after packing", isOn: $model.testAfterPacking)
+                Toggle(isOn: $model.testAfterPacking) { ControlLabel("Test archive after packing") }
                     .accessibilityLabel("Test archive after packing")
                 if model.perItem {
                     Text("Each item is packed into its own archive, named after it, in the folder of the archive above.")

@@ -17,7 +17,7 @@ extension PaneUITests {
         let status = settings.descendants(matching: .any)["plugin.status.uitest.hello"]
         func statusText() -> String { (status.value as? String) ?? status.label }
         XCTAssertTrue(status.waitForExistence(timeout: 2) && statusText().hasPrefix("Off."), statusText())
-        toggle.click()
+        toggle.clickToggle()
         XCTAssertTrue(waitFor { (toggle.value as? Int) == 1 })
         XCTAssertTrue(waitFor { statusText().hasPrefix("Running.") }, statusText())
         try audit(app) { issue in

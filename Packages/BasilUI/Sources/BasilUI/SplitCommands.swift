@@ -85,7 +85,7 @@ struct SplitView: View {
                         .font(.callout)
                         .foregroundStyle(Theme.secondaryTextColor)
                 }
-                Toggle("Create SFV file", isOn: $model.createSFV)
+                Toggle(isOn: $model.createSFV) { ControlLabel("Create SFV file") }
                     .accessibilityLabel("Create SFV file")
                 if model.createSFV {
                     Text("\(model.fileName).sfv lists a CRC32 for each part and for the whole file, so Combine Files can check the result.")

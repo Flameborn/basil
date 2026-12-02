@@ -220,7 +220,7 @@ struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Toggle("Check for updates automatically", isOn: $store.settings.checkForUpdates)
+            Toggle(isOn: $store.settings.checkForUpdates) { ControlLabel("Check for updates automatically") }
                 .accessibilityLabel("Check for updates automatically")
             Text("Basil looks for a new release on GitHub when it starts and once a day, and asks before installing it. Basil > Check for Updates... looks at any time.")
                 .font(.callout)
@@ -399,7 +399,7 @@ struct DisplaySettings: View {
                 Picker("Time", selection: $store.settings.date.time) {
                     ForEach(TimeFormat.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Toggle("Relative dates in the last week", isOn: $store.settings.date.relative)
+                Toggle(isOn: $store.settings.date.relative) { ControlLabel("Relative dates in the last week") }
                     .accessibilityLabel("Relative dates in the last week")
                 Text("When on, dates in the last week read like 5 minutes ago, 3 hours ago or 2 days ago.")
                     .font(.callout)
@@ -408,9 +408,9 @@ struct DisplaySettings: View {
                     .foregroundStyle(Theme.secondaryTextColor)
             }
             Section("Lists") {
-                Toggle("Folders on top", isOn: $store.settings.foldersFirst)
+                Toggle(isOn: $store.settings.foldersFirst) { ControlLabel("Folders on top") }
                     .accessibilityLabel("Folders on top")
-                Toggle("Show hidden files", isOn: $store.settings.showHidden)
+                Toggle(isOn: $store.settings.showHidden) { ControlLabel("Show hidden files") }
                     .accessibilityLabel("Show hidden files")
                 Text("These are the defaults for every pane tab. View Options (Cmd+J) changes them, the columns, sorting and the formats above for one tab.")
                     .font(.callout)
@@ -452,17 +452,17 @@ struct NavigationSettings: View {
 
     var body: some View {
         Form {
-            Toggle("Go to the root when choosing a volume", isOn: $store.settings.goToRootOnVolumeSwitch)
+            Toggle(isOn: $store.settings.goToRootOnVolumeSwitch) { ControlLabel("Go to the root when choosing a volume") }
                 .accessibilityLabel("Go to the root when choosing a volume")
             Text("When off, choosing a volume from the drive menu returns to the last folder you visited on it.")
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryTextColor)
-            Toggle("Space calculates folder sizes", isOn: $store.settings.spaceCalculatesFolderSizes)
+            Toggle(isOn: $store.settings.spaceCalculatesFolderSizes) { ControlLabel("Space calculates folder sizes") }
                 .accessibilityLabel("Space calculates folder sizes")
             Text("When on, selecting a folder with Space also calculates its size, like Cmd+Shift+S.")
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryTextColor)
-            Toggle("Invert Selection also inverts folders", isOn: $store.settings.invertIncludesFolders)
+            Toggle(isOn: $store.settings.invertIncludesFolders) { ControlLabel("Invert Selection also inverts folders") }
                 .accessibilityLabel("Invert Selection also inverts folders")
             Text("When off, Invert Selection (Numpad Multiply) changes only files and leaves selected folders selected, like Total Commander.")
                 .font(.callout)
@@ -487,7 +487,7 @@ struct SearchIndexSettings: View {
             .foregroundStyle(Theme.secondaryTextColor)
         ForEach(index.rows) { row in
             let title = Self.title(row)
-            Toggle(title, isOn: Binding(get: { index.isOn(row) }, set: { index.set(row, on: $0) }))
+            Toggle(isOn: Binding(get: { index.isOn(row) }, set: { index.set(row, on: $0) })) { ControlLabel(title) }
                 .accessibilityLabel(title)
             HStack {
                 Text(row.status)
@@ -500,7 +500,7 @@ struct SearchIndexSettings: View {
             }
         }
         Stepper(value: $store.settings.networkIndexRescanHours, in: 1...168) {
-            Text("Scan network volumes again every \(store.settings.networkIndexRescanHours) hours")
+            ControlLabel("Scan network volumes again every \(store.settings.networkIndexRescanHours) hours")
         }
         .accessibilityLabel("Scan network volumes again every \(store.settings.networkIndexRescanHours) hours")
     }
@@ -521,30 +521,30 @@ struct CopySettings: View {
 
     var body: some View {
         Form {
-            Toggle("Show a progress window for operations", isOn: $store.settings.showProgressWindow)
+            Toggle(isOn: $store.settings.showProgressWindow) { ControlLabel("Show a progress window for operations") }
                 .accessibilityLabel("Show a progress window for operations")
             Text("Like Total Commander: a running copy, move, delete, pack or test shows its progress in a window with Background, Pause and Cancel. Background hides it; the operation keeps running in the queue (Cmd+Shift+J).")
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryTextColor)
-            Toggle("Secure copy and move", isOn: $store.settings.secureCopy)
+            Toggle(isOn: $store.settings.secureCopy) { ControlLabel("Secure copy and move") }
                 .accessibilityLabel("Secure copy and move")
             Text("On: Basil copies into a temporary file, checks afterwards whether the source changed during the copy and copies the changed parts again, flushes to disk, then renames the file into place. A move deletes the source only when its copy is complete. Off (default): copying works like Total Commander and writes straight to the target. A file that is still being written can then be copied incomplete.")
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryTextColor)
-            Toggle("Verify copies by reading the destination back", isOn: $store.settings.verifyCopies)
+            Toggle(isOn: $store.settings.verifyCopies) { ControlLabel("Verify copies by reading the destination back") }
                 .accessibilityLabel("Verify copies by reading the destination back")
             Text("Reads every copied file again and compares it with what was read from the source. Slower; off by default. Applies to copy and move.")
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryTextColor)
             Stepper(value: $store.settings.unstableSourceRetries, in: 0...10) {
-                Text("Retries when a file changes during copying: \(store.settings.unstableSourceRetries)")
+                ControlLabel("Retries when a file changes during copying: \(store.settings.unstableSourceRetries)")
             }
             .accessibilityLabel("Retries when a file changes during copying")
             .accessibilityValue("\(store.settings.unstableSourceRetries)")
             Text("Secure mode only. A file that is still being written is read again this many times, waiting longer each time, before Basil asks what to do.")
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryTextColor)
-            Toggle("Store macOS metadata in archives", isOn: $store.settings.packMacMetadata)
+            Toggle(isOn: $store.settings.packMacMetadata) { ControlLabel("Store macOS metadata in archives") }
                 .accessibilityLabel("Store macOS metadata in archives")
             Text("Packing zip and tar archives keeps extended attributes, Finder tags and resource forks, the way Finder does (zip archives get a __MACOSX folder, which other systems show as extra files). Basil restores them when extracting. On by default.")
                 .font(.callout)
@@ -885,13 +885,13 @@ struct FeedbackSettingsView: View {
         let label = outcome.title
         if let kind {
             let overridden = store.settings.feedback.override(for: kind, outcome) != nil
-            Toggle("\(label): use the Any operation setting", isOn: Binding(
+            Toggle(isOn: Binding(
                 get: { !overridden },
                 set: { useDefault in
                     let current = store.settings.feedback.feedback(for: kind, outcome)
                     store.settings.feedback.setOverride(useDefault ? nil : current, for: kind, outcome)
                 }
-            ))
+            )) { ControlLabel("\(label): use the Any operation setting") }
             .accessibilityLabel("\(label): use the Any operation setting")
             if overridden { fields(outcome, label: label) }
         } else {
@@ -921,7 +921,7 @@ struct FeedbackSettingsView: View {
                 .accessibilityLabel("Play \(label.lowercased()) sound")
                 .disabled(feedback.wrappedValue.sound == .none)
         }
-        Toggle("\(label): speak", isOn: feedback.speak)
+        Toggle(isOn: feedback.speak) { ControlLabel("\(label): speak") }
             .accessibilityLabel("\(label): speak")
         HStack {
             TextField("\(label) text", text: feedback.text)
