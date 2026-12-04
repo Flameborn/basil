@@ -7,6 +7,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 ## Unreleased
 
 - F3 shows Markdown, Textile, reStructuredText, AsciiDoc and Org documents rendered, CSV and TSV files as tables, and JSON and XML files indented, in a new viewer window made for VoiceOver (headings, lists and tables to move through). Cmd+U shows the source, N and P go to the next and previous document, Cmd+F finds in the page, Cmd+Plus and Cmd+Minus zoom, Cmd+P prints, Escape closes. Other files still open in Quick Look. The formats come from the new Document Previews plugin, which is on by default; plugins can add formats with basil.previewer.
+- A new Wormhole plugin: Basil can now upload and download files/folders from https://wormhole.app. The plugin comes as part of the built-in plugin bundle and needs to be enabled.
+- Improved the plugin API, mainly with features that the Wormhole plugin needed, but other plugins could potentially benefit from it as well.
 - Moving or copying a folder to a place that refuses Finder's metadata files (many SMB shares and NAS drives refuse .DS_Store and "._" files) no longer stops with a permission error: those files are left out and noted in the queue log, and a move still removes the source folder.
 - Settings, Views and Columns and View Options name columns more clearly: Extension, Git status, Permissions, Date modified and Date created. The column headers keep their short Total Commander titles (Ext, Git, Attr, Date, Created). ([#8](https://github.com/Flameborn/basil/pull/8), thanks to [@trypsynth](https://github.com/trypsynth))
 
