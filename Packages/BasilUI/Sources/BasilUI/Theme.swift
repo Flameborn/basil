@@ -13,6 +13,9 @@ public enum Theme {
     /// (`apply` redraws the windows).
     nonisolated private static let palette = Mutex(ThemeDefinition.builtin)
 
+    /// The theme in use (the viewer's page styles are made from it).
+    nonisolated static var current: ThemeDefinition { palette.withLock { $0 } }
+
     nonisolated static func token(_ token: ThemeToken) -> NSColor {
         NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua

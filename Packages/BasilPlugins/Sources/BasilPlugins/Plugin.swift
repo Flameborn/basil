@@ -33,6 +33,7 @@ public final class Plugin: @unchecked Sendable {
         var columns: [ColumnID] = []
         var providers: [ProviderLocation] = []
         var placeholders: [String] = []
+        var previewers: [String] = []
         var kinds: [OperationKind] = []
         var contexts: [Int: OperationContext] = [:]
         /// The copy monitors of `receive` calls, by their operation context's id.
@@ -56,7 +57,8 @@ public final class Plugin: @unchecked Sendable {
                             "opProgress", "opLog", "opItems", "opCheckpoint", "opFile", "opSent",
                             "random", "hkdf", "encrypt", "decrypt", "eceHeader", "eceEncrypt", "eceDecrypt",
                             "hash", "hmac", "base64Encode", "base64Decode", "hexEncode", "hexDecode",
-                            "jsonEncode", "jsonDecode", "storeGet", "storeSet", "secretGet", "secretSet", "sleep", "clipboard"]
+                            "jsonEncode", "jsonDecode", "jsonFormat", "xmlFormat", "markdown", "htmlEscape", "htmlTable", "csvParse",
+                            "previewer", "storeGet", "storeSet", "secretGet", "secretSet", "sleep", "clipboard"]
 
     init(manifest: PluginManifest, folder: URL, granted: Set<PluginPermission>, registry: ProviderRegistry,
          commands: CommandRegistry, host: (any PluginHost)?, dataFolder: URL, secrets: any SecretStore,
@@ -95,6 +97,7 @@ public final class Plugin: @unchecked Sendable {
         }
         for location in s.providers { registry.unregister(location) }
         for name in s.placeholders { MultiRenamePlaceholders.unregister(name) }
+        for id in s.previewers { registry.unregisterPreviewer(id) }
         for kind in s.kinds { OperationKindCatalog.unregister(kind) }
         state.withLock { $0 = State() }
         session.invalidateAndCancel()
@@ -194,6 +197,7 @@ public final class Plugin: @unchecked Sendable {
         case "column": return column(first)
         case "provider": return provider(first)
         case "placeholder": return placeholder(first)
+        case "previewer": return previewer(first)
         case "operation": return operation(first)
         case "copy", "move":
             guard let sources = paths(first), let target = path(a.count > 1 ? a[1] : .nil) else {
@@ -257,7 +261,7 @@ public final class Plugin: @unchecked Sendable {
             secrets.set(key, value.string)
             return .values([])
         default:
-            if let result = PluginBytes.handle(name, a) { return result }
+            if let result = PluginBytes.handle(name, a) ?? PluginText.handle(name, a) { return result }
             return .failure("basil.\(name) is not available")
         }
     }
@@ -470,6 +474,27 @@ public final class Plugin: @unchecked Sendable {
             }
         })
         state.withLock { $0.placeholders.append(name) }
+        return .values([])
+    }
+
+    // MARK: Previewers
+
+    private func previewer(_ spec: LuaValue) -> APIResult {
+        guard let id = Self.validID(spec["id"].string), let title = spec["title"].string, !title.isEmpty,
+              let patterns = spec["patterns"].string, let render = spec["render"].function else {
+            return .failure("basil.previewer needs id, title, patterns and render")
+        }
+        let filter: NameFilter
+        do { filter = try NameFilter(patterns) } catch {
+            return .failure("basil.previewer: \(patterns) is not a pattern list (\(error.localizedDescription))")
+        }
+        guard !filter.isEmpty else { return .failure("basil.previewer: patterns is empty") }
+        let megabytes = spec["maxSize"].number ?? 16
+        guard megabytes > 0, megabytes <= 256 else { return .failure("basil.previewer: maxSize is 1 to 256 (megabytes)") }
+        let scopedID = scoped(id)
+        registry.register(previewer: PluginPreviewer(id: scopedID, title: title, maxSize: Int64(megabytes * 1_048_576),
+                                                     filter: filter, plugin: self, renderFunction: render))
+        state.withLock { s in if !s.previewers.contains(scopedID) { s.previewers.append(scopedID) } }
         return .values([])
     }
 

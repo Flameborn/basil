@@ -228,6 +228,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if UITestFixture.isActive { UITestFixture.installTestPlugin(in: pluginFolder) }
         #endif
         let plugins = PluginManager(folder: pluginFolder, registry: providers, commands: commands, settings: settings)
+        if let bundled = Bundle.main.url(forResource: "Plugins", withExtension: nil) {
+            plugins.bundled = PluginManager.bundledFolderNames(in: bundled)
+        }
         controller.plugins = plugins
         controller.showWindow(nil)
         mainWindowController = controller

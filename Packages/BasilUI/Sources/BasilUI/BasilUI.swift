@@ -27,6 +27,8 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
     /// Total Commander's progress dialog for the running item (`ProgressWindow.swift`).
     let progressWindow: ProgressWindowController
     let quickLook = QuickLookController()
+    /// Basil's viewer for files a previewer claims (`ViewerWindow.swift`), made when first used.
+    var viewer: ViewerWindowController?
     let left: PaneViewController
     let right: PaneViewController
     private var functionBar: FunctionKeyBar!

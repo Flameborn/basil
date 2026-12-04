@@ -4,7 +4,7 @@ Basil plugins are written in Lua and run in LuaJIT 2.1. Write them against Lua 5
 
 ## Where plugins live
 
-Each plugin is a folder in `~/Library/Application Support/Basil/Plugins`. Basil keeps this guide there as `README.md`, the example plugins in its `Examples` folder (never loaded as plugins), and the plugins Basil comes with (such as `wormhole`) in their own folders; all of them are replaced with Basil's own copies at launch, so make changes in a copy with another folder name and id. Settings > Plugins has Open Plugins Folder, lists every plugin found there, and turns each one on or off. A new plugin is off until you turn it on. Changes to a plugin's files take effect with Reload Plugin.
+Each plugin is a folder in `~/Library/Application Support/Basil/Plugins`. Basil keeps this guide there as `README.md`, the example plugins in its `Examples` folder (never loaded as plugins), and the plugins Basil comes with (such as `wormhole` and `previews`) in their own folders; all of them are replaced with Basil's own copies at launch, so make changes in a copy with another folder name and id. Settings > Plugins has Open Plugins Folder, lists every plugin found there, and turns each one on or off. A new plugin is off until you turn it on; only a plugin Basil comes with that asks for no permissions may start on (`"onByDefault": true` in its plugin.json), and it stays off once you turn it off. Changes to a plugin's files take effect with Reload Plugin.
 
 A plugin folder holds:
 
@@ -199,6 +199,34 @@ basil.placeholder{ name = "Upper", title = "Name in capitals", value = function(
 
 `[=Upper]` in a Multi-Rename mask uses it. The function must answer at once and cannot use functions that wait.
 
+### Previewers
+
+F3 shows a file in Basil's viewer when a previewer claims it, and in Quick Look otherwise. A previewer turns the file's text into HTML:
+
+```lua
+basil.previewer{
+  id = "shout", title = "Shout",          -- title: the format's name in the viewer's status line
+  patterns = "*.shout;*.yell",            -- quick-filter syntax: wildcards, ";" between patterns, exclusions after "|"
+  maxSize = 16,                           -- optional, in megabytes (1 to 256, 16 by default); larger files go to Quick Look
+  render = function(item, text)
+    return "<p>" .. basil.html.escape(text:upper()) .. "</p>"
+  end,
+}
+```
+
+`render(item, text)` gets the item and the file's text (read as UTF-8, or Windows-1252 when it is not UTF-8; files with NUL bytes are binary and go to Quick Look). It answers the page's body as HTML, or nil to show the text as it is. A Lua error shows the text with the error's first line. Basil puts the body in a page of its own with the theme's colours for light and dark mode and styles for headings, lists, tables, code (`pre`, `code`), quotes and `class="note"` / `class="admonition"` boxes. The page runs no scripts and loads nothing from the network; images load only from the file's own folder on this Mac or a mounted share, or from `data:` addresses. Previewers registered first are asked first, so a plugin turned on earlier wins for a pattern two plugins claim.
+
+In the viewer: Show Source (Cmd+U) switches to the text, N and P (or Cmd+Down and Cmd+Up) show the pane's next and previous file a previewer claims, Cmd+F finds in the page, Cmd+Plus, Cmd+Minus and Cmd+0 zoom, Cmd+P prints, Escape, F3 or Cmd+W close it. Write HTML VoiceOver can move through: real headings (`h1` to `h6`), lists, and tables with `th scope="col"` headers.
+
+Helpers for previewers (they run in Swift, so large files render fast):
+
+- `basil.markdown(text)`: Markdown to HTML (GitHub's cmark-gfm: tables, task lists, strikethrough, autolinks, footnotes). Raw HTML in the text is left out. `basil.markdown(text, { hardBreaks = true })` makes every line break a `<br>`.
+- `basil.html.escape(text)`: `&`, `<`, `>`, `"` and `'` as entities, for text put into HTML.
+- `basil.html.table(rows, { header = true, caption = "..." })`: an HTML table from a list of rows (lists of strings, escaped by Basil); with `header` (the default) the first row is the column headers.
+- `basil.csv.parse(text, { separator = ",", limit = 10000 })`: the rows of CSV text (quoted fields may hold separators, quotes and line breaks), and true as a second answer when it stopped at `limit` rows. Without `separator`, the one used most in the first line is taken: comma, semicolon, tab or bar.
+- `basil.json.format(text)`: JSON indented by two spaces, keys in their own order; an error when it is not JSON.
+- `basil.xml.format(text)`: XML indented; an error when it is not XML. External entities are never loaded.
+
 ### Keeping data
 
 - `basil.store.get(key)`, `basil.store.set(key, value)`: values that last between launches (numbers, strings, booleans and tables of them), kept as JSON in `~/Library/Application Support/Basil/Plugin Data/<plugin id>.json`. `nil` removes a key.
@@ -230,6 +258,8 @@ Lua strings hold any bytes. These run in Swift, so they are fast on large data:
 ## Plugins Basil comes with
 
 - **Wormhole** (`wormhole`, network permission): a place for wormhole.app, in Net > Wormhole. Its top folder lists your Wormhole rooms, with an Expires column. Copying files or folders into it (F5) sends them as one new end-to-end encrypted room; the F5 dialog has "Link works for" (24 hours at first) and "Downloads allowed" (100 at first). Copy Link on a room gives its link. Its commands are in Net > Wormhole: Wormhole Rooms opens the place, and Open Wormhole Link... (filled in when a Wormhole link is on the clipboard; a pasted link works too) adds a room someone shared and opens it, whatever the panes showed; nothing is downloaded until you copy out of it (F5), with Basil's usual questions about names that already exist. F8 deletes a room you sent, and only removes one opened from a link from your list. Wormhole counts reading a room's files as one of its downloads and deletes the room when none are left: Basil uses one download per room (it keeps the access, also across restarts) and asks before reading a room you sent that has only one left. Rooms up to 5.5 GB are sent (Wormhole keeps larger ones only peer to peer, while the sender's browser page is open). Wormhole has no public API: the plugin uses the requests of their website, which may change. It is a good example of `options`, grouped menu items, `receive`, ranged `read`, `remove`, `link`, `basil.store`, `basil.secrets` and `basil.crypto`.
+
+- **Document Previews** (`previews`, no permissions, on until you turn it off): F3 on Markdown (`.md`, `.markdown`, ...), Textile (`.textile`), reStructuredText (`.rst`, `.rest`), AsciiDoc (`.adoc`, `.asciidoc`) and Org (`.org`) documents shows them rendered, CSV (`.csv`, separator found by itself) and TSV (`.tsv`, `.tab`) files as tables (the first 5,000 rows), and JSON and XML files (`.json`, `.xml`, `.plist`, ...) indented. Markdown, tables, JSON and XML are done by Basil's helpers; Textile, reStructuredText, AsciiDoc and Org are converted by the plugin's own Lua modules, which cover what documents use most (headings, paragraphs, lists, tables, code blocks, quotes, admonitions, links, images and inline marks), not every feature of each format. It is a good example of `basil.previewer` and of a plugin split into modules loaded when first needed.
 
 ## Examples
 

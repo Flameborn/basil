@@ -71,6 +71,12 @@ enum UITestFixture {
                 // notes.md is "x"; this one has a second line.
                 try Data("x\nnew line\n".utf8).write(to: root.appendingPathComponent("Beta/notes.md"))
             }
+            if ProcessInfo.processInfo.environment["BASIL_UITEST_VIEWER"] == "1" {
+                // Files Basil's viewer renders (F3), through the bundled Document Previews plugin.
+                try Data("# Guide\n\nHello *viewer*.\n\n| Key | Does |\n|---|---|\n| N | Next file |\n".utf8)
+                    .write(to: root.appendingPathComponent("Beta/guide.md"))
+                try Data("name,size\nalpha,1\nbeta,2\n".utf8).write(to: root.appendingPathComponent("Beta/data.csv"))
+            }
             if ProcessInfo.processInfo.environment["BASIL_UITEST_GIT"] == "1" {
                 try makeRepository(at: root.appendingPathComponent("Beta"))
                 // An empty remote for publishing, reached from Beta as ../../basil-uitest-origin.git.

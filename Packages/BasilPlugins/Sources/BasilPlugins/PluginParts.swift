@@ -415,3 +415,27 @@ struct PluginOperation: QueueOperation {
         }
     }
 }
+
+/// A plugin's previewer (basil.previewer): files matching its patterns open in Basil's viewer
+/// (F3), and Lua's render(item, text) answers the page's HTML body (nil: the text as it is).
+struct PluginPreviewer: FilePreviewer {
+    let id: String
+    let title: String
+    let maxSize: Int64
+    let filter: NameFilter
+    weak var plugin: Plugin?
+    let renderFunction: Int32
+
+    func claims(_ item: FileItem) -> Bool { plugin != nil && filter.matches(item.name) }
+
+    func render(_ item: FileItem, text: String) async throws -> String? {
+        guard let plugin else { throw PluginError(message: "the plugin was turned off") }
+        do {
+            let answer = try await plugin.runtime.call(renderFunction, [plugin.value(item), .string(text)])
+            return answer.first?.string
+        } catch {
+            plugin.report(error, while: "showing \(item.name)")
+            throw error
+        }
+    }
+}

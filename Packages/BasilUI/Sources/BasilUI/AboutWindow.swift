@@ -66,6 +66,7 @@ struct Acknowledgement {
     static let all: [Acknowledgement] = [
         .init(name: "7-Zip by Igor Pavlov", license: "GNU LGPL 2.1 or later, with the unRAR restriction"),
         .init(name: "BLAKE3", license: "CC0 1.0 or Apache License 2.0"),
+        .init(name: "cmark-gfm by GitHub", license: "BSD 2-Clause License, with parts under the MIT License"),
         .init(name: "libarchive", license: "BSD 2-Clause License"),
         .init(name: "libssh2", license: "BSD 3-Clause License"),
         .init(name: "LZ4", license: "BSD 2-Clause License"),

@@ -24,7 +24,8 @@ extension LuaRuntime {
     basil = {}
     for _, name in ipairs({ "command", "column", "provider", "placeholder", "operation",
                             "copy", "move", "delete", "mkdir", "rename",
-                            "announce", "navigate", "shell", "http", "pane", "sleep", "clipboard" }) do
+                            "announce", "navigate", "shell", "http", "pane", "sleep", "clipboard",
+                            "previewer", "markdown" }) do
       basil[name] = wrap(name)
     end
     -- Queue items running in this state, by coroutine: dialogs asked there make the item wait
@@ -43,7 +44,10 @@ extension LuaRuntime {
     basil.hmac = wrap("hmac")
     basil.base64 = { encode = wrap("base64Encode"), decode = wrap("base64Decode") }
     basil.hex = { encode = wrap("hexEncode"), decode = wrap("hexDecode") }
-    basil.json = { encode = wrap("jsonEncode"), decode = wrap("jsonDecode") }
+    basil.json = { encode = wrap("jsonEncode"), decode = wrap("jsonDecode"), format = wrap("jsonFormat") }
+    basil.xml = { format = wrap("xmlFormat") }
+    basil.html = { escape = wrap("htmlEscape"), table = wrap("htmlTable") }
+    basil.csv = { parse = wrap("csvParse") }
     basil.store = { get = wrap("storeGet"), set = wrap("storeSet") }
     basil.secrets = { get = wrap("secretGet"), set = wrap("secretSet") }
 

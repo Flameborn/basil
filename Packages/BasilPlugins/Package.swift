@@ -12,6 +12,7 @@ let package = Package(
         .package(path: "../BasilVFS"),
         .package(path: "../BasilOperations"),
         .package(path: "../../Vendor/luajit"),
+        .package(path: "../../Vendor/cmark-gfm"),
     ],
     targets: [
         .target(
@@ -21,6 +22,7 @@ let package = Package(
                 .product(name: "BasilVFS", package: "BasilVFS"),
                 .product(name: "BasilOperations", package: "BasilOperations"),
                 .product(name: "CLuaJIT", package: "luajit"),
+                .product(name: "CmarkGFM", package: "cmark-gfm"),
             ]
         ),
         .testTarget(name: "BasilPluginsTests", dependencies: ["BasilPlugins"]),

@@ -66,6 +66,8 @@ public struct BasilSettings: Codable, Equatable, Sendable {
     public var packLevel = "normal"
     /// "Test archive after packing" in the pack dialog, remembered (off at first).
     public var packTestAfter = false
+    /// The viewer's (F3 on Markdown and other rendered files) zoom, 1 = 100 percent.
+    public var viewerZoom = 1.0
     /// Commit window: push once the commit is made (remembered, off at first).
     public var gitPushAfterCommit = false
     /// The progress window (like Total Commander's) for running operations; on by default.
@@ -144,6 +146,7 @@ public struct BasilSettings: Codable, Equatable, Sendable {
         packFormat = try c.decodeIfPresent(String.self, forKey: .packFormat) ?? d.packFormat
         packLevel = try c.decodeIfPresent(String.self, forKey: .packLevel) ?? d.packLevel
         packTestAfter = try c.decodeIfPresent(Bool.self, forKey: .packTestAfter) ?? d.packTestAfter
+        viewerZoom = try c.decodeIfPresent(Double.self, forKey: .viewerZoom) ?? d.viewerZoom
         gitPushAfterCommit = try c.decodeIfPresent(Bool.self, forKey: .gitPushAfterCommit) ?? d.gitPushAfterCommit
         showProgressWindow = try c.decodeIfPresent(Bool.self, forKey: .showProgressWindow) ?? d.showProgressWindow
         packSolid = try c.decodeIfPresent(Bool.self, forKey: .packSolid) ?? d.packSolid

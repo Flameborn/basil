@@ -1,0 +1,9 @@
+{
+  "id": "basil.previews",
+  "name": "Document Previews",
+  "version": "1.0",
+  "description": "F3 shows Markdown, Textile, reStructuredText, AsciiDoc and Org documents rendered, CSV and TSV files as tables, and JSON and XML indented, in Basil's viewer.",
+  "author": "Basil",
+  "main": "main.lua",
+  "onByDefault": true
+}

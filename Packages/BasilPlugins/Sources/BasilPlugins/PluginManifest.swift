@@ -38,6 +38,9 @@ public struct PluginManifest: Codable, Sendable, Equatable {
     /// The file run first (main.lua when missing).
     public var main: String?
     public var permissions: [PluginPermission]?
+    /// On until the user turns it off; honoured only for plugins Basil comes with that ask for
+    /// no permissions (`PluginManager.bundled`).
+    public var onByDefault: Bool?
 
     public var entry: String { main ?? "main.lua" }
     public var wanted: Set<PluginPermission> { Set(permissions ?? []) }

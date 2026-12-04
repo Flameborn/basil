@@ -1210,14 +1210,15 @@ final class PaneUITests: XCTestCase {
 
     func testF3QuickLookFollowsCursorAndCloses() {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
-        leftTable.typeText("no")
-        XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: 3).isSelected })
+        // song.mp3: notes.md would open in Basil's viewer (ViewerUITests).
+        leftTable.typeText("so")
+        XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: 4).isSelected })
         let before = app.windows.count
         leftTable.typeKey(.F3, modifierFlags: [])
         XCTAssertTrue(waitFor { self.app.windows.count > before }, app.debugDescription)
-        // Keys in the panel go to the pane: Down moves the cursor to song.mp3.
+        // Keys in the panel go to the pane: Down moves the cursor to track.flac.
         app.typeKey(.downArrow, modifierFlags: [])
-        XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: 4).isSelected })
+        XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: 5).isSelected })
         app.typeKey(.F3, modifierFlags: [])
         XCTAssertTrue(waitFor { self.app.windows.count == before }, app.debugDescription)
     }

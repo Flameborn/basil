@@ -32,6 +32,9 @@ public final class PluginManager {
     @ObservationIgnored public weak var host: (any PluginHost)?
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private var loaded: [String: Plugin] = [:]
+    /// The folder names of the plugins Basil comes with (in the Plugins folder under the same
+    /// names). Only these may start on by themselves (`PluginManifest.onByDefault`).
+    @ObservationIgnored public var bundled: Set<String> = []
     /// Where basil.store keeps each plugin's values ("Plugin Data" next to the Plugins folder).
     public let dataFolder: URL
     /// Where basil.secrets keeps text (the Keychain; tests: memory).
@@ -126,7 +129,7 @@ public final class PluginManager {
                 let setting = saved(manifest.id)
                 let old = entries.first { $0.id == manifest.id }
                 result.append(Entry(id: manifest.id, folder: plugin, manifest: manifest, problem: old?.problem,
-                                    isEnabled: setting?.enabled ?? false, isLoaded: loaded[manifest.id] != nil,
+                                    isEnabled: setting?.enabled ?? onByDefault(manifest, in: plugin), isLoaded: loaded[manifest.id] != nil,
                                     granted: Set((setting?.granted ?? []).compactMap(PluginPermission.init(rawValue:))),
                                     log: old?.log ?? []))
             } catch {
@@ -141,6 +144,18 @@ public final class PluginManager {
             loaded[id] = nil
         }
         entries = result
+    }
+
+    /// A plugin Basil comes with that asks for no permissions may be on before the user
+    /// chose (its manifest's onByDefault); every other plugin starts off.
+    private func onByDefault(_ manifest: PluginManifest, in folder: URL) -> Bool {
+        manifest.onByDefault == true && manifest.wanted.isEmpty && bundled.contains(folder.lastPathComponent)
+    }
+
+    /// The folder names of the plugins in the app's Plugins resource (its Bundled folder).
+    public static func bundledFolderNames(in bundled: URL) -> Set<String> {
+        let folder = bundled.appendingPathComponent(bundledFolderName)
+        return Set(((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { !$0.hasPrefix(".") })
     }
 
     /// Starts every plugin that is turned on (at launch).
