@@ -2,6 +2,7 @@ import AppKit
 import BasilCore
 import BasilIntegrations
 import BasilPlugins
+import BasilUsage
 import ServiceManagement
 import SwiftUI
 
@@ -49,6 +50,10 @@ public final class SettingsWindowController: NSWindowController {
     static var searchIndex: SearchIndexStatus?
     /// The plugins for the Plugins tab (set by the main window).
     static var plugins: PluginManager?
+    /// Disk Usage's saved scans for General (set by the main window).
+    static var savedScans: UsageSnapshotStore?
+    /// Called after General deleted every saved scan, so an open Disk Usage window forgets them.
+    static var savedScansDeleted: (() -> Void)?
 
     public static func show(settings: SettingsStore, tab: SettingsTab = .general) {
         let controller = shared ?? SettingsWindowController(settings: settings)
@@ -379,8 +384,65 @@ struct GeneralSettings: View {
             if let check = SettingsWindowController.checkForUpdates {
                 Button("Check for Updates Now") { check() }
             }
+            if let scans = SettingsWindowController.savedScans {
+                SavedScansSettings(store: store, scans: scans)
+            }
         }
         .settingsForm()
+    }
+}
+
+/// General: Disk Usage's saved scans (Option+Shift+F7), with a button that deletes them all.
+struct SavedScansSettings: View {
+    @Bindable var store: SettingsStore
+    let scans: UsageSnapshotStore
+    /// nil while counting.
+    @State private var totals: (count: Int, bytes: Int64)?
+    @State private var confirming = false
+
+    var body: some View {
+        Text("Disk Usage")
+            .font(.headline)
+            .accessibilityAddTraits(.isHeader)
+        Text("Disk Usage (Option+Shift+F7) keeps the last 10 scans of each folder, so its Changes tab can show what grew or shrank since then.")
+            .font(.callout)
+            .foregroundStyle(Theme.secondaryTextColor)
+        HStack {
+            Text(summary)
+                .accessibilityLabel(summary)
+                .accessibilityIdentifier("settings.savedScans")
+            Spacer()
+            Button("Delete All Saved Scans...") { confirming = true }
+                .disabled((totals?.count ?? 0) == 0)
+        }
+        .task { await count() }
+        .alert("Delete all saved scans?", isPresented: $confirming) {
+            Button("Delete All Saved Scans", role: .destructive) { deleteAll() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Disk Usage forgets every earlier scan of every folder, and its Changes tab starts over with the next scan.")
+        }
+    }
+
+    private var summary: String {
+        guard let totals else { return "Counting saved scans" }
+        if totals.count == 0 { return "No saved scans" }
+        return "\(totals.count.formatted()) saved scan\(totals.count == 1 ? "" : "s"), \(store.formatters.size.string(totals.bytes))"
+    }
+
+    private func count() async {
+        let scans = scans
+        totals = await Task.detached(priority: .utility) { scans.totals() }.value
+    }
+
+    private func deleteAll() {
+        let scans = scans
+        Task {
+            await Task.detached(priority: .utility) { scans.deleteAll() }.value
+            SettingsWindowController.savedScansDeleted?()
+            totals = (0, 0)
+            Announcement.post("Saved scans deleted")
+        }
     }
 }
 

@@ -65,5 +65,23 @@ extension PaneUITests {
 
         window.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(waitFor { !window.exists })
+
+        // Settings, General: the saved scan is counted and Delete All Saved Scans removes it after asking.
+        let settings = openSettingsSection("General")
+        let scans = settings.staticTexts["settings.savedScans"]
+        func scansText() -> String { scans.value as? String ?? "" }
+        XCTAssertTrue(waitFor { scansText().contains("saved scan,") || scansText().contains("saved scans,") }, scansText())
+        try audit(app) { issue in
+            if self.isCoveredElsewhere(issue, by: settings) { return true }
+            print("AUDIT settings saved scans: \(issue.auditType) \(issue.compactDescription) element=\(issue.element?.debugDescription.prefix(300) ?? "nil")")
+            return false
+        }
+        settings.buttons["Delete All Saved Scans..."].click()
+        let confirm = app.sheets.buttons["Delete All Saved Scans"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 3), app.debugDescription)
+        confirm.click()
+        XCTAssertTrue(waitFor { scansText() == "No saved scans" }, scansText())
+        XCTAssertFalse(settings.buttons["Delete All Saved Scans..."].isEnabled)
+        settings.typeKey("w", modifierFlags: .command)
     }
 }

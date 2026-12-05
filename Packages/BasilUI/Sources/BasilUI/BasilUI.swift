@@ -10,6 +10,7 @@ import BasilIntegrations
 import BasilOperations
 import BasilPlugins
 import BasilSearch
+import BasilUsage
 import BasilVFS
 
 /// The main dual-pane window. Owns both panes, tracks the active one, and is the
@@ -159,6 +160,8 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
         commands.keyOverrides = settings.settings.keyBindings
         SettingsWindowController.commands = commands
         SettingsWindowController.checkForUpdates = { [weak self] in self?.checkForUpdates() }
+        SettingsWindowController.savedScans = DiskUsageWindowController.snapshotStore(in: dataDirectory)
+        SettingsWindowController.savedScansDeleted = { [weak self] in self?.diskUsageWindow?.savedScansDeleted() }
         SettingsWindowController.runCommand = { [weak self] id in
             guard let self else { return }
             self.window?.makeKeyAndOrderFront(nil)

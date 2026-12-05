@@ -111,11 +111,16 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
     private static let largestLimit = 1000
     private static let childLimit = 500
 
+    /// Saved scans live in "<data folder>/Disk Usage".
+    static func snapshotStore(in dataDirectory: URL) -> UsageSnapshotStore {
+        UsageSnapshotStore(folder: dataDirectory.appendingPathComponent("Disk Usage", isDirectory: true))
+    }
+
     init(controller: MainWindowController) {
         self.controller = controller
         defaults = controller.defaults
         settings = controller.settings
-        store = UsageSnapshotStore(folder: controller.dataDirectory.appendingPathComponent("Disk Usage", isDirectory: true))
+        store = Self.snapshotStore(in: controller.dataDirectory)
         mode = UsageSizeMode(rawValue: controller.defaults.string(forKey: Key.mode) ?? "") ?? .onDisk
         let window = CompareNSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 760),
                                      styleMask: [.titled, .closable, .resizable, .miniaturizable],
@@ -1104,6 +1109,17 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
         } else {
             comparePopup.selectItem(at: 0)
         }
+    }
+
+    /// Settings deleted every saved scan: nothing left to compare with.
+    func savedScansDeleted() {
+        snapshotInfos = []
+        snapshot = nil
+        updateCompareMenu()
+        guard tree != nil else { return }
+        rebuildChanges()
+        rebuildFolders()
+        refreshLargest()
     }
 
     @objc private func compareChanged() {
