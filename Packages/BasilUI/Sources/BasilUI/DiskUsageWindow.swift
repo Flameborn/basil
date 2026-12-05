@@ -36,9 +36,29 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
     private var capacity: VolumeCapacity?
     private var categories: [StorageCategory] = []
 
+    /// What the lists show that takes a pass over the whole tree, worked out off the main thread
+    /// (a scan of "/" has nearly 4 million nodes: done on the main thread it took seconds in
+    /// Release and well over ten in Debug, and the window stopped responding). Nil while it runs.
+    private struct Analysis: Sendable {
+        var categories: [StorageCategory]
+        var unreadable: [Int32]
+        var kinds: [KindTotal]
+        var suggestions: [UsageSuggestion]
+        /// Against the compared scan; nil when nothing is compared.
+        var changes: [UsageChange]?
+    }
+    private var analysis: Analysis?
+    /// The files the Largest Files tab shows.
+    private var largestShown: [Int32]?
+    /// Goes up with every analysis and largest-files request: older results are dropped.
+    private var analysisGeneration = 0
+    private var largestGeneration = 0
+
     private var scanTask: Task<Void, Never>?
     private var duplicateTask: Task<Void, Never>?
     private var agedTask: Task<Void, Never>?
+    private var analysisTask: Task<Void, Never>?
+    private var largestTask: Task<Void, Never>?
     var isBusy: Bool { scanTask != nil || duplicateTask != nil }
     /// The place the scan is of (kept open while the window shows it).
     var locationsInUse: Set<ProviderLocation> { tree.map { [$0.root.location] } ?? [] }
@@ -164,6 +184,9 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
     func windowWillClose(_ notification: Notification) {
         scanTask?.cancel()
         duplicateTask?.cancel()
+        agedTask?.cancel()
+        analysisTask?.cancel()
+        largestTask?.cancel()
     }
 
     private static func text(for folder: VFSPath) -> String {
@@ -443,7 +466,7 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
         let root = tree.rootNode
         var text = "\(placeName(tree)), \(size(root.size(mode))) \(mode == .onDisk ? "on disk" : "in files"), "
             + "\(count(Int(root.files), "file")), \(count(Int(root.folders), "folder"))"
-        let unreadable = tree.unreadable.count
+        let unreadable = analysis?.unreadable.count ?? 0
         if unreadable > 0 { text += ", \(count(unreadable, "folder")) could not be read" }
         return text
     }
@@ -606,37 +629,93 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
         agedFiles = nil
         agedApps = nil
         snapshot = nil
+        analysis = nil
+        largestShown = nil
         for list in allLists { list.forgetCache() }
         folderField.stringValue = Self.text(for: scanned.root)
         let localPath = controller?.providers.localPath(of: scanned.root)?.path
         capacity = localPath.flatMap(VolumeCapacity.of)
-        // Earlier scans of this folder, then this one saved for next time.
+        // Earlier scans of this folder (the newest is loaded with the analysis), then this one
+        // saved for next time.
         snapshotInfos = store.list(for: scanned.root)
-        if let newest = snapshotInfos.first { snapshot = try? store.load(newest) }
         let save = store
         Task.detached(priority: .utility) { try? save.save(scanned) }
         updateCompareMenu()
-        rebuildAll()
+        status.stringValue = "Scanned, reading the results"
+        rebuildAll(loading: snapshotInfos.first, announceScan: took)
         if let localPath { loadLocalSnapshots(for: localPath) }
         refreshAged()
-        let seconds = took.components.seconds
-        var text = summary(of: scanned)
-        if seconds >= 2 { text += ", scanned in \(count(Int(seconds), "second"))" }
-        say(text)
         focusCurrentTab()
     }
 
     // MARK: Building the lists
 
-    private func rebuildAll() {
+    /// Every list: the cheap ones at once, the rest once `analyze` is done.
+    private func rebuildAll(loading info: UsageSnapshot.Info? = nil, announceScan took: Duration? = nil) {
         guard tree != nil else { return }
-        rebuildOverview()
         rebuildFolders()
         refreshLargest()
-        rebuildTypes()
-        rebuildSuggestions()
         rebuildDuplicates()
-        rebuildChanges()
+        analyze(loading: info, announceScan: took)
+    }
+
+    /// Works out categories, unreadable folders, file types, space hogs and changes in the
+    /// background, then shows them. `info` is a saved scan to load and compare with first.
+    /// `took` (after a scan) says the scan's summary once the results are shown.
+    private func analyze(loading info: UsageSnapshot.Info? = nil, announceScan took: Duration? = nil) {
+        guard let tree, let registry = controller?.providers else { return }
+        analysisTask?.cancel()
+        analysisGeneration += 1
+        let generation = analysisGeneration
+        // A new tree shows "looking" until its results are in; a changed one (deletions, the
+        // measure) keeps the previous results meanwhile.
+        if analysis == nil {
+            rebuildOverview()
+            rebuildTypes()
+            rebuildSuggestions()
+            rebuildChanges()
+        }
+        let mode = mode, home = home, store = store
+        let compared = snapshot
+        analysisTask = Task { [weak self] in
+            let (result, loaded) = await Task.detached(priority: .userInitiated) { () -> (Analysis, UsageSnapshot?) in
+                let local: (VFSPath) -> String? = { registry.localPath(of: $0)?.path }
+                let snapshot = info.map { try? store.load($0) } ?? compared
+                let isLocal = local(tree.root) != nil
+                let changes = snapshot.map {
+                    $0.changes(in: tree, mode: mode, minimum: max(1_000_000, tree.rootNode.size(mode) / 2000))
+                }
+                let result = Analysis(
+                    categories: isLocal ? StorageCategories.find(in: tree, mode: mode, home: home, localPath: local) : [],
+                    unreadable: tree.unreadable,
+                    kinds: tree.kindTotals(by: mode),
+                    suggestions: SpaceHogs.find(in: tree, mode: mode, home: home, localPath: local),
+                    changes: changes)
+                return (result, snapshot)
+            }.value
+            guard let self, !Task.isCancelled, self.analysisGeneration == generation else { return }
+            self.analysisTask = nil
+            self.analysis = result
+            self.categories = result.categories
+            self.suggestions = result.suggestions
+            if info != nil {
+                // Folder and largest-file rows say what changed since the compared scan.
+                self.snapshot = loaded
+                self.updateCompareMenu()
+                self.rebuildFolders()
+                if let files = self.largestShown { self.showLargest(files) }
+            }
+            self.rebuildOverview()
+            self.rebuildTypes()
+            self.rebuildSuggestions()
+            self.rebuildChanges()
+            if let took, let tree = self.tree {
+                let seconds = took.components.seconds
+                var text = self.summary(of: tree)
+                if seconds >= 2 { text += ", scanned in \(self.count(Int(seconds), "second"))" }
+                self.say(text)
+            }
+        }
     }
 
     /// After deletions: every list again, keeping cursors.
@@ -736,9 +815,6 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
     private func rebuildOverview() {
         guard let tree else { return }
         let localPath = controller?.providers.localPath(of: tree.root)?.path
-        categories = localPath == nil ? [] : StorageCategories.find(in: tree, mode: mode, home: home) { [weak self] in
-            self?.controller?.providers.localPath(of: $0)?.path
-        }
         var lines: [String] = []
         var segments: [UsageBarView.Segment] = []
         let palette: [NSColor] = [Theme.treemapDocuments, Theme.treemapApps, Theme.treemapImages, Theme.treemapAudio,
@@ -777,6 +853,7 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
         }
         usageBar.isHidden = capacity == nil
         lines.append(summary(of: tree) + ".")
+        if analysis == nil { lines.append("Sorting the results by place.") }
         overviewText.stringValue = lines.joined(separator: " ")
 
         var rows: [UsageRow] = []
@@ -799,7 +876,7 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
             }
             rows.append(heading)
         }
-        let unreadable = tree.unreadable
+        let unreadable = analysis?.unreadable ?? []
         if !unreadable.isEmpty {
             let heading = overviewList.row("unreadable")
             heading.name = "Folders that could not be read"
@@ -808,7 +885,7 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
             heading.details = "\(unreadable.count.formatted())"
             heading.makeChildren = { [weak self] in
                 guard let self, let tree = self.tree else { return [] }
-                return tree.unreadable.prefix(Self.childLimit).map { node in
+                return unreadable.filter { !tree.isGone($0) }.prefix(Self.childLimit).map { node in
                     let row = self.overviewList.row("u\(node)", .node(node))
                     row.name = tree.relativePath(node)
                     row.spoken = "\(tree.relativePath(node)), could not be read"
@@ -853,26 +930,36 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
         }
     }
 
+    /// Finds the largest files in the background (a pass over every node), shows them, then asks
+    /// what deleting each would free (APFS clones share space).
     @objc private func refreshLargest() {
-        guard let tree else { return }
+        guard let tree, let registry = controller?.providers else { return }
         let kind = largestKind.indexOfSelectedItem > 0 ? FileKind.allCases[largestKind.indexOfSelectedItem - 1] : nil
-        let files = tree.largestFiles(limit: Self.largestLimit, by: mode, kind: kind)
-        showLargest(files)
-        // What deleting each would free (APFS clones share space), asked in the background.
-        guard mode == .onDisk, let registry = controller?.providers else { return }
-        let version = treeVersion
+        largestTask?.cancel()
+        largestGeneration += 1
+        let generation = largestGeneration
+        let mode = mode, limit = Self.largestLimit
         let snapshot = tree
-        Task { [weak self] in
+        largestTask = Task { [weak self] in
+            let files = await Task.detached(priority: .userInitiated) {
+                snapshot.largestFiles(limit: limit, by: mode, kind: kind)
+            }.value
+            guard let self, !Task.isCancelled, self.largestGeneration == generation else { return }
+            self.largestShown = files
+            self.showLargest(files)
+            guard mode == .onDisk else { return }
             let sizes = await Task.detached(priority: .utility) {
                 snapshot.privateSizes(of: files) { registry.localPath(of: $0)?.path }
             }.value
-            guard let self, self.treeVersion == version, self.tree?.applyPrivateSizes(sizes) == true else { return }
+            guard !Task.isCancelled, self.largestGeneration == generation,
+                  self.tree?.applyPrivateSizes(sizes) == true else { return }
             self.showLargest(files)
         }
     }
 
     private func showLargest(_ files: [Int32]) {
         guard let tree else { return }
+        let files = files.filter { !tree.isGone($0) }
         let whole = tree.rootNode.size(mode)
         largestList.show(files.map { node in
             let value = tree[node]
@@ -884,7 +971,12 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
 
     private func rebuildTypes() {
         guard let tree else { return }
-        let kinds = tree.kindTotals(by: mode)
+        guard let kinds = analysis?.kinds else {
+            let row = typesList.row("looking")
+            row.name = "Sorting files by type"
+            row.spoken = "Sorting files by type"
+            return typesList.show([row])
+        }
         let whole = tree.rootNode.size(mode)
         typesList.show(kinds.map { total in
             let row = typesList.row("k\(total.kind.rawValue)", .kind(total.kind))
@@ -964,8 +1056,7 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     private func rebuildSuggestions() {
-        guard let tree, let registry = controller?.providers else { return }
-        suggestions = SpaceHogs.find(in: tree, mode: mode, home: home) { registry.localPath(of: $0)?.path }
+        guard let tree else { return }
         let whole = tree.rootNode.size(mode)
         var rows: [UsageRow] = []
 
@@ -974,9 +1065,16 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
         hogs.isHeading = true
         let hogBytes = suggestions.reduce(0) { $0 + $1.bytes(in: tree, by: mode) }
         hogs.size = size(hogBytes)
-        hogs.spoken = suggestions.isEmpty ? "Known space hogs, none found"
-            : "Known space hogs, \(count(suggestions.count, "suggestion")), \(size(hogBytes))"
-        if !suggestions.isEmpty {
+        if analysis == nil {
+            hogs.size = ""
+            hogs.details = "looking"
+            hogs.spoken = "Known space hogs, looking"
+        } else {
+            hogs.details = ""
+            hogs.spoken = suggestions.isEmpty ? "Known space hogs, none found"
+                : "Known space hogs, \(count(suggestions.count, "suggestion")), \(size(hogBytes))"
+        }
+        if analysis != nil, !suggestions.isEmpty {
             hogs.makeChildren = { [weak self] in
                 guard let self, let tree = self.tree else { return [] }
                 return self.suggestions.map { suggestion in
@@ -1089,9 +1187,13 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
             return
         }
         let when = snapshot.date.formatted(date: .long, time: .shortened)
+        guard let changes = analysis?.changes else {
+            changesText.stringValue = "Comparing with the scan of \(when)."
+            changesList.show([])
+            return
+        }
         let delta = tree.rootNode.size(mode) - snapshot.total(mode)
         let minimum = max(1_000_000, tree.rootNode.size(mode) / 2000)
-        let changes = snapshot.changes(in: tree, mode: mode, minimum: minimum)
         changesText.stringValue = "Compared with the scan of \(when): \(delta >= 0 ? "plus" : "minus") \(size(abs(delta))) in all. "
             + (changes.isEmpty ? "Nothing changed by more than \(size(minimum))." : "\(count(changes.count, "place")) changed by \(size(minimum)) or more.")
         changesList.show(changes.prefix(Self.largestLimit).map { change in
@@ -1141,7 +1243,7 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
         guard tree != nil else { return }
         rebuildChanges()
         rebuildFolders()
-        refreshLargest()
+        if let largestShown { showLargest(largestShown) }
     }
 
     @objc private func compareChanged() {
@@ -1153,14 +1255,18 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
             updateCompareMenu()
             say("Saved scans of this folder deleted")
         } else if let url = item.representedObject as? URL, let info = snapshotInfos.first(where: { $0.url == url }) {
-            snapshot = try? store.load(info)
+            // Loaded and compared in the background; the lists follow when it is done.
+            guard tree != nil else { return }
+            changesText.stringValue = "Comparing with the scan of \(info.date.formatted(date: .long, time: .shortened))."
+            changesList.show([])
+            return analyze(loading: info)
         } else {
             snapshot = nil
         }
         guard tree != nil else { return }
         rebuildChanges()
         rebuildFolders()
-        refreshLargest()
+        if let largestShown { showLargest(largestShown) }
     }
 
     @objc private func modeChanged() {
