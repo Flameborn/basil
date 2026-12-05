@@ -277,12 +277,29 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
         let stack = NSStackView(views: views)
         stack.orientation = .vertical
         stack.alignment = .leading
+        stack.distribution = .fill
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 10, left: 8, bottom: 8, right: 8)
-        for view in views { view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -16).isActive = true }
-        fill.setContentHuggingPriority(.defaultLow, for: .vertical)
+        for view in views {
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -16).isActive = true
+            if view !== fill { view.setContentHuggingPriority(.defaultHigh, for: .vertical) }
+        }
+        fill.setContentHuggingPriority(.init(1), for: .vertical)
         fill.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        return stack
+        // A tab item's view is sized by the tab view through its autoresizing mask; the stack is
+        // pinned inside it, so the list fills the tab (a bare stack left the lists of tabs not
+        // shown first at zero height).
+        let container = NSView()
+        container.autoresizingMask = [.width, .height]
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: container.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+        return container
     }
 
     private func view(for tab: Tab) -> NSView {
@@ -415,7 +432,12 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
         return "\(Int(value.rounded())) percent"
     }
 
-    private func count(_ n: Int, _ word: String) -> String { "\(n.formatted()) \(word)\(n == 1 ? "" : "s")" }
+    private func count(_ n: Int, _ word: String) -> String {
+        guard n != 1 else { return "1 \(word)" }
+        let plural = word.hasSuffix("y") && !"aeiou".contains(word.dropLast().last ?? "a")
+            ? word.dropLast() + "ies" : word + "s"
+        return "\(n.formatted()) \(plural)"
+    }
 
     private func summary(of tree: UsageTree) -> String {
         let root = tree.rootNode
@@ -1469,7 +1491,8 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
         guard let tree, let controller, let administrator = controller.administratorFiles,
               let base = controller.providers.localPath(of: tree.root)?.path else { return }
         let folders = tree.unreadable
-        guard !folders.isEmpty, scanTask == nil else { return }
+        guard !folders.isEmpty else { return say("Every folder could be read") }
+        guard scanTask == nil else { return say("Wait until the scan has finished") }
         let version = treeVersion
         status.stringValue = "Waiting for the administrator password"
         scanButton.isEnabled = false

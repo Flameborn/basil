@@ -20,6 +20,8 @@ extension PaneUITests {
         window.typeKey("3", modifierFlags: .command)
         let largest = window.outlines["diskUsage.largest"]
         XCTAssertTrue(waitFor { largest.outlineRows.count >= 2 }, largest.debugDescription)
+        // The list fills the tab (tabs not shown first once laid their lists out at zero height).
+        XCTAssertGreaterThan(largest.frame.height, 200, largest.debugDescription)
         let first = largest.outlineRows.element(boundBy: 0).staticTexts.firstMatch.label
         XCTAssertTrue((first.hasPrefix("big.bin, ") || first.hasPrefix("copy.bin, ")) && first.contains("50 percent"), first)
         RunLoop.current.run(until: Date().addingTimeInterval(1))

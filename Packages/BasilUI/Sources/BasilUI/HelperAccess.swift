@@ -112,9 +112,15 @@ final class HelperAccess: AdministratorFiles, @unchecked Sendable {
 }
 
 extension MainWindowController {
-    /// The window an operation's sheet goes on: the progress window while it is open.
+    /// The window an operation's sheet goes on: the progress window while it is open, else a tool
+    /// window in front (Disk Usage asks from its own window, which covers the main one).
     var operationSheetWindow: NSWindow? {
-        progressWindow.isOpen ? progressWindow.window : window
+        if progressWindow.isOpen { return progressWindow.window }
+        if let key = NSApp.keyWindow, key !== window, key.isVisible, key.attachedSheet == nil,
+           !(key is NSPanel), key.sheetParent == nil {
+            return key
+        }
+        return window
     }
 
     /// Asks the user to allow the helper in System Settings and waits until it is allowed.
