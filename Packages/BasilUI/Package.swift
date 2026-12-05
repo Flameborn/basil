@@ -16,6 +16,7 @@ let package = Package(
         .package(path: "../BasilSearch"),
         .package(path: "../BasilPlugins"),
         .package(path: "../BasilSync"),
+        .package(path: "../BasilUsage"),
     ],
     targets: [
         .target(
@@ -29,6 +30,7 @@ let package = Package(
                 .product(name: "BasilSearch", package: "BasilSearch"),
                 .product(name: "BasilPlugins", package: "BasilPlugins"),
                 .product(name: "BasilSync", package: "BasilSync"),
+                .product(name: "BasilUsage", package: "BasilUsage"),
             ]
         ),
         .testTarget(name: "BasilUITests", dependencies: ["BasilUI"]),

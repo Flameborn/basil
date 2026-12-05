@@ -691,6 +691,48 @@ final class PaneViewController: NSViewController {
         }
     }
 
+    /// Option+Shift+Return (Total Commander's Alt+Shift+Enter): calculates the size of every
+    /// visible folder, one after another, so the Size column fills in and sorting by size works.
+    /// Says "Calculated 24 folders, 182 GB" at the end ("Calculating" after a second).
+    func calculateAllSizes() {
+        let folders = model.rows.filter(\.isDirectoryLike)
+        guard !folders.isEmpty else {
+            delegate?.pane(self, announce: "No folders")
+            return
+        }
+        sizeTask?.cancel()
+        let start = model.directory
+        sizeTask = Task { [weak self] in
+            let notice = Task { [weak self] in
+                try await Task.sleep(for: .seconds(1))
+                guard let self else { return }
+                self.delegate?.pane(self, announce: "Calculating")
+            }
+            defer { notice.cancel() }
+            var total = DirectoryTotals()
+            var done = 0
+            for folder in folders {
+                guard let self, !Task.isCancelled, self.model.directory == start else { return }
+                do {
+                    let result = try await self.model.calculateSizes(of: [folder.path])
+                    total = total + (result[folder.path] ?? DirectoryTotals())
+                    done += 1
+                    self.updateStatus()
+                } catch is CancellationError {
+                    return
+                } catch {
+                    total.unreadable += 1
+                }
+            }
+            notice.cancel()
+            guard let self, self.model.directory == start else { return }
+            func count(_ n: Int, _ word: String) -> String { "\(n.formatted()) \(word)\(n == 1 ? "" : "s")" }
+            var text = "Calculated \(count(done, "folder")), \(self.formatters.size.string(total.bytes))"
+            if total.unreadable > 0 { text += ", \(count(total.unreadable, "folder")) could not be read" }
+            self.delegate?.pane(self, announce: text)
+        }
+    }
+
     /// Count Files (Cmd+Shift+N): files and folders inside the selected (or cursor) folders, all
     /// the way down, hidden items only when the pane shows them. With no folder among them, the
     /// pane's own folder is counted. "Counting" is only said when it takes more than a second.

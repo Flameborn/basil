@@ -8,6 +8,7 @@ import BasilPlugins
 import BasilRemote
 import BasilSearch
 import BasilUI
+import BasilUsage
 import BasilVFS
 
 @MainActor
@@ -67,6 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             providers.register(annotator: GitAnnotator(git: git))
             GitOperationKinds.register()
         }
+        // Disk Usage: deleting local snapshots is a queue operation of its own kind.
+        UsageOperationKinds.register()
         // Multi-Rename fields of photos and audio ([=exif.year], [=audio.artist], ...), read
         // from local files and mounted shares.
         MediaPlaceholders.register { [providers] path in providers.localPath(of: path)?.path }

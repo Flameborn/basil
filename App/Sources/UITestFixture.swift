@@ -88,6 +88,13 @@ enum UITestFixture {
                 try Data("x".utf8).write(to: root.appendingPathComponent("Locked/inner/x"))
                 chmod(root.appendingPathComponent("Locked/inner").path, 0o555)
             }
+            if ProcessInfo.processInfo.environment["BASIL_UITEST_DISKUSAGE"] == "1" {
+                // Disk Usage: two copies of a 3 MB file, the largest items and one duplicate group.
+                var bytes = [UInt8](repeating: 0, count: 3_000_000)
+                for i in bytes.indices { bytes[i] = UInt8(truncatingIfNeeded: i &* 2_654_435_761 >> 13) }
+                try Data(bytes).write(to: root.appendingPathComponent("Beta/big.bin"))
+                try Data(bytes).write(to: root.appendingPathComponent("Alpha/copy.bin"))
+            }
             if ProcessInfo.processInfo.environment["BASIL_UITEST_RAR"] == "1" {
                 try Data(base64Encoded: rar4Archive.joined())!.write(to: root.appendingPathComponent("Alpha/Inner/old.rar"))
             }

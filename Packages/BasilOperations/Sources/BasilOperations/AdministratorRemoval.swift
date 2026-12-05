@@ -100,7 +100,7 @@ public struct AdministratorRemoval: Sendable {
     /// script runs: read only at the end, a full pipe (one error line per file of a big app)
     /// blocked osascript for ever. A cancelled password dialog (-128) is `Declined`; a cancelled
     /// operation stops osascript and throws `CancellationError`.
-    static func runAppleScript(_ script: String, isCancelled: @escaping @Sendable () -> Bool = { false }) async throws {
+    public static func runAppleScript(_ script: String, isCancelled: @escaping @Sendable () -> Bool = { false }) async throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         process.arguments = ["-"]

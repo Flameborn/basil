@@ -85,6 +85,18 @@ public enum Theme {
     static let progressOutline = token(.progressOutline)
     static let progressFill = token(.progressFill)
 
+    // Disk Usage: treemap and bar fills by kind of file. Theme.text stays above 7:1 on all of them;
+    // names and the cursor outline are drawn in it.
+    static let treemapVideo = token(.treemapVideo)
+    static let treemapAudio = token(.treemapAudio)
+    static let treemapImages = token(.treemapImages)
+    static let treemapDocuments = token(.treemapDocuments)
+    static let treemapArchives = token(.treemapArchives)
+    static let treemapApps = token(.treemapApps)
+    static let treemapCode = token(.treemapCode)
+    static let treemapSystem = token(.treemapSystem)
+    static let treemapOther = token(.treemapOther)
+
     static let listFont = NSFont.systemFont(ofSize: 12)
     static let listBoldFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
     static let listDigitsFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)

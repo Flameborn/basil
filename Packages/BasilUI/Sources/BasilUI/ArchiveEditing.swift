@@ -31,7 +31,7 @@ extension MainWindowController {
     func closeUnusedContainers() {
         guard queue.items.allSatisfy(\.state.isDone) else { return }
         // A search inside archives opens them as it goes.
-        if findWindow?.isSearching == true { return }
+        if findWindow?.isSearching == true || diskUsageWindow?.isBusy == true { return }
         var keep = copies.locationsInUse
         for pane in [left, right] {
             keep.append(pane.model.directory.location)
@@ -43,6 +43,7 @@ extension MainWindowController {
         // Archives searched with "Search inside archives": open while results show their items.
         keep += keep.flatMap { providers.listing($0)?.locationsInUse ?? [] }
         keep += findWindow?.locationsInUse ?? []
+        keep += diskUsageWindow?.locationsInUse ?? []
         providers.closeContainers(keeping: keep)
     }
 

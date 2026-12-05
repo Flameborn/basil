@@ -70,6 +70,8 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
     var findWindow: FindFilesWindowController?
     /// The Synchronize Directories window, kept with its last comparison while the app runs.
     var syncWindow: SyncWindowController?
+    /// The Disk Usage window (Option+Shift+F7), kept with its last scan while the app runs.
+    var diskUsageWindow: DiskUsageWindowController?
     /// Basil's own filename indexes (the startup disk and volumes ticked in Settings), when the app made them.
     public let searchIndexes: SearchIndexes?
     var searchIndexStatus: SearchIndexStatus?

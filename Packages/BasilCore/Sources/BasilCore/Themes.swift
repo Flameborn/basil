@@ -8,6 +8,8 @@ public enum ThemeToken: String, CaseIterable, Codable, Sendable {
     case barBackground, barText, separator, errorText, secondaryText
     case compareChanged, compareOnlyLeft, compareOnlyRight
     case progressOutline, progressFill
+    case treemapVideo, treemapAudio, treemapImages, treemapDocuments, treemapArchives, treemapApps, treemapCode
+    case treemapSystem, treemapOther
 
     /// For Settings and speech.
     public var title: String {
@@ -36,6 +38,15 @@ public enum ThemeToken: String, CaseIterable, Codable, Sendable {
         case .compareOnlyRight: "Compare: rows only on the right"
         case .progressOutline: "Progress bar outline"
         case .progressFill: "Progress bar fill"
+        case .treemapVideo: "Disk Usage: video"
+        case .treemapAudio: "Disk Usage: audio"
+        case .treemapImages: "Disk Usage: images"
+        case .treemapDocuments: "Disk Usage: documents"
+        case .treemapArchives: "Disk Usage: archives"
+        case .treemapApps: "Disk Usage: apps"
+        case .treemapCode: "Disk Usage: code"
+        case .treemapSystem: "Disk Usage: system files"
+        case .treemapOther: "Disk Usage: other files"
         }
     }
 
@@ -66,6 +77,15 @@ public enum ThemeToken: String, CaseIterable, Codable, Sendable {
         case .compareOnlyRight: (0xD9F3DD, 0x1F4228)
         case .progressOutline: (0x767676, 0x8E8E93)
         case .progressFill: (0x2B5797, 0x6FA8FF)
+        case .treemapVideo: (0xF4C7C3, 0x5A2E2B)
+        case .treemapAudio: (0xF7D9A8, 0x5A4320)
+        case .treemapImages: (0xC9E7C0, 0x2E4A2A)
+        case .treemapDocuments: (0xBFD7F2, 0x27405E)
+        case .treemapArchives: (0xE3CCF0, 0x46305A)
+        case .treemapApps: (0xB8E6E1, 0x1F4A46)
+        case .treemapCode: (0xF2E6A6, 0x4D4620)
+        case .treemapSystem: (0xD5D8DE, 0x3C4048)
+        case .treemapOther: (0xEBDDD0, 0x4A3F36)
         }
     }
 }
@@ -188,6 +208,9 @@ public enum ThemeContrast {
         }
         let rows: [ThemeToken] = [.paneBackground, .alternateRow]
         add(.text, on: rows + [.compareChanged, .compareOnlyLeft, .compareOnlyRight])
+        // Disk Usage's treemap writes names on its fills and outlines the cursor in the text colour.
+        add(.text, on: [.treemapVideo, .treemapAudio, .treemapImages, .treemapDocuments, .treemapArchives, .treemapApps,
+                        .treemapCode, .treemapSystem, .treemapOther])
         add(.directoryText, on: rows)
         add(.hiddenText, on: rows)
         add(.selectedText, on: rows)

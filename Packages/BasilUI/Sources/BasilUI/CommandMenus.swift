@@ -19,7 +19,7 @@ enum BuiltinMenus {
                 .submenu("Checksums", c("file.checksumCreate", "file.checksumVerify")),
                 .submenu("Split", c("file.split", "file.combine")),
                 .separator,
-            ] + c("file.compare", "file.calculateSize", "file.countFiles"))
+            ] + c("file.compare", "file.calculateSize", "file.calculateAllSizes", "file.countFiles"))
 
         layout.addMenu("Mark", items:
             c("select.toggle", "select.group", "select.ungroup") + [.separator]
@@ -39,7 +39,7 @@ enum BuiltinMenus {
             .submenu("Git", c("git.commit", "git.branches", "git.log", "git.fileLog", "git.blame") + [.separator]
                 + c("git.pull", "git.push", "git.fetch")),
             .separator,
-        ] + c("tools.findFiles", "tools.sync") + [.separator]
+        ] + c("tools.findFiles", "tools.diskUsage", "tools.sync") + [.separator]
             + c("pane.switch", "pane.focusPath", "pane.quickFilter", "pane.reload", "tools.terminal", "tools.finder", "queue.show")
             + [.separator] + c("file.copyLink", "file.copyPath", "file.copyName", "pane.contextMenu"))
 

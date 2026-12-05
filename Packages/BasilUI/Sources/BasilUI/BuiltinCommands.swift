@@ -169,6 +169,8 @@ enum BuiltinCommands {
 
             // Total Commander's Alt+F7 (Option+F keys are actions).
             C(id: "tools.findFiles", title: "Find Files...", defaultKeys: [K(.function(7), .option)]) { _ in w?.findFiles() },
+            // Like WinDirStat and macOS Storage settings: what takes the space, for the active pane's folder.
+            C(id: "tools.diskUsage", title: "Disk Usage...", defaultKeys: [K(.function(7), [.option, .shift])]) { _ in w?.diskUsage() },
             // Like TC, no default key (Settings > Keys can give it one).
             C(id: "tools.sync", title: "Synchronize Directories...") { _ in w?.synchronizeDirectories() },
             C(id: "queue.show", title: "Operation Queue", defaultKeys: [K(.character("j"), [.command, .shift])]) { _ in w?.toggleQueue() },
@@ -189,6 +191,10 @@ enum BuiltinCommands {
             C(id: "file.calculateSize", title: "Calculate Folder Size", defaultKeys: [K(.character("s"), [.command, .shift])]) { _ in
                 guard let w else { return }
                 w.activePane.calculateSizes(of: w.targetItems)
+            },
+            // Total Commander's Alt+Shift+Enter: every visible folder's size.
+            C(id: "file.calculateAllSizes", title: "Calculate All Folder Sizes", defaultKeys: [K(.enter, [.option, .shift])]) { _ in
+                w?.activePane.calculateAllSizes()
             },
             // Files and folders inside, all the way down; hidden ones only when the pane shows them.
             C(id: "file.countFiles", title: "Count Files", defaultKeys: [K(.character("n"), [.command, .shift])]) { _ in

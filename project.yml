@@ -17,6 +17,7 @@ packages:
   BasilGit: { path: Packages/BasilGit }
   BasilSearch: { path: Packages/BasilSearch }
   BasilSync: { path: Packages/BasilSync }
+  BasilUsage: { path: Packages/BasilUsage }
   BasilPlugins: { path: Packages/BasilPlugins }
   BasilIntegrations: { path: Packages/BasilIntegrations }
   BasilUI: { path: Packages/BasilUI }
@@ -95,6 +96,7 @@ targets:
       - package: BasilGit
       - package: BasilSearch
       - package: BasilSync
+      - package: BasilUsage
       - package: BasilPlugins
       - package: BasilIntegrations
       - package: BasilUI
