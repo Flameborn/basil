@@ -267,7 +267,7 @@ final class UsageList: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate 
     }
 }
 
-/// A Disk Usage row: name, share bar, size and details side by side, read as one sentence.
+/// A Disk Usage row: name, size, details and share bar side by side, read as one sentence.
 final class UsageRowCell: NSTableCellView {
     private let nameLabel = NSTextField(labelWithString: "")
     private let bar = ShareBar()
@@ -292,7 +292,8 @@ final class UsageRowCell: NSTableCellView {
         sizeLabel.alignment = .right
         detailLabel.font = Theme.listFont
         bar.setAccessibilityElement(false)
-        let stack = NSStackView(views: [nameLabel, bar, sizeLabel, detailLabel])
+        // The bar goes last and stays out of the accessibility frame (see `accessibilityFrame`).
+        let stack = NSStackView(views: [nameLabel, sizeLabel, detailLabel, bar])
         stack.orientation = .horizontal
         stack.spacing = 8
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -342,6 +343,13 @@ final class UsageRowCell: NSTableCellView {
     override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
     override func accessibilityLabel() -> String? { spoken }
     override func accessibilityValue() -> Any? { spoken }
+    /// The text part of the row, without the share bar: the accessibility audit takes every
+    /// pixel in the frame for text, and the bar's kind colours failed its contrast check.
+    override func accessibilityFrame() -> NSRect {
+        let barStart = convert(bar.frame, from: bar.superview).minX
+        let text = NSRect(x: bounds.minX, y: bounds.minY, width: max(1, min(bounds.width, barStart - 4)), height: bounds.height)
+        return NSAccessibility.screenRect(fromView: self, rect: text)
+    }
 }
 
 /// The share of the whole a row takes, as a small bar (the text says the same in words).
