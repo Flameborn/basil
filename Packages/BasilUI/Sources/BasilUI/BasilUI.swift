@@ -75,6 +75,9 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
     var searchIndexStatus: SearchIndexStatus?
     private var searchIndexToken: UUID?
     var themeToken: UUID?
+    /// The Start menu entries the registry and the menu bar have now (`StartMenuCommands.swift`).
+    var appliedStartMenu: [StartMenuEntry]?
+    var startMenuToken: UUID?
     /// The Lua plugins (Settings > Plugins); set by the app, which starts them.
     public var plugins: PluginManager? {
         didSet {
@@ -149,10 +152,16 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
         BuiltinCommands.register(in: commands, window: self)
         ContextMenuCommands.register(in: commands, window: self)
         if git != nil { GitCommands.register(in: commands, window: self) }
+        installStartMenu()
         // The user's keys (Settings, Keys), saved whenever they change.
         commands.keyOverrides = settings.settings.keyBindings
         SettingsWindowController.commands = commands
         SettingsWindowController.checkForUpdates = { [weak self] in self?.checkForUpdates() }
+        SettingsWindowController.runCommand = { [weak self] id in
+            guard let self else { return }
+            self.window?.makeKeyAndOrderFront(nil)
+            if !commands.perform(id, in: self) { announce("This entry cannot run now") }
+        }
         if let searchIndexes {
             // Automatic asks the index first; Spotlight is never picked by Automatic.
             searchEngines.register(IndexSearchEngine(indexes: searchIndexes.active), first: true)

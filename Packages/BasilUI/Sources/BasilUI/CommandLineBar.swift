@@ -249,7 +249,7 @@ extension MainWindowController {
     }
 
     /// Local folders are watched; the reread also covers folders on mounted shares and the Git column.
-    private func commandLineFinished(in directory: VFSPath) {
+    func commandLineFinished(in directory: VFSPath) {
         for pane in [left, right] where pane.model.directory == directory {
             pane.model.reload(cursor: pane.cursorPath)
             pane.refreshAnnotations(after: .zero)

@@ -71,6 +71,9 @@ enum BuiltinCommands {
             // Go (Finder's Go menu keys). Cmd+Shift+G asks for a path, with suggestions.
             C(id: "go.path", title: "Go to Folder or File",
               defaultKeys: [K(.character("g"), [.command, .shift])]) { _ in w?.goToPath() },
+            // Cmd+G: the path on the clipboard, without the sheet.
+            C(id: "go.clipboard", title: "Go to Path on Clipboard",
+              defaultKeys: [K(.character("g"), .command)]) { _ in w?.goToClipboardPath() },
             C(id: "go.home", title: "Go to Home", defaultKeys: [K(.character("h"), [.command, .shift])]) { _ in
                 pane()?.navigate(to: .local(home))
             },
@@ -186,6 +189,11 @@ enum BuiltinCommands {
             C(id: "file.calculateSize", title: "Calculate Folder Size", defaultKeys: [K(.character("s"), [.command, .shift])]) { _ in
                 guard let w else { return }
                 w.activePane.calculateSizes(of: w.targetItems)
+            },
+            // Files and folders inside, all the way down; hidden ones only when the pane shows them.
+            C(id: "file.countFiles", title: "Count Files", defaultKeys: [K(.character("n"), [.command, .shift])]) { _ in
+                guard let w else { return }
+                w.activePane.countFiles(of: w.targetItems)
             },
             C(id: "file.compare", title: "Compare by Content", isApplicable: { _ in w?.comparePair != nil }) { _ in w?.compareFiles() },
             C(id: "file.mkdir", title: "New Folder", defaultKeys: [K(.function(7))]) { _ in w?.makeDirectory() },

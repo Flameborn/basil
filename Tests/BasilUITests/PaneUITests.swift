@@ -888,7 +888,7 @@ final class PaneUITests: XCTestCase {
     func testMenusRunRegistryCommands() {
         XCTAssertTrue(waitFor { self.leftTable.tableColumns.count == 4 })
         let menuBar = app.menuBars.firstMatch
-        for title in ["Files", "Mark", "Commands", "Net", "Show", "Tabs", "Edit", "Window", "Help"] {
+        for title in ["Files", "Mark", "Commands", "Net", "Show", "Start", "Tabs", "Edit", "Window", "Help"] {
             XCTAssertTrue(menuBar.menuBarItems[title].exists, "missing menu \(title)")
         }
         menuBar.menuBarItems["Files"].click()

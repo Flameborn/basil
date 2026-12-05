@@ -27,8 +27,9 @@ extension FileSystemProvider {
     /// Walks `directory` recursively through `list` and adds up file sizes. Symlinks are counted
     /// as files of their own size and never followed. Throws `CancellationError` when cancelled,
     /// and the error of `directory` itself when it can't be read; unreadable subfolders are counted
-    /// in `unreadable` and skipped.
-    public func totals(of directory: VFSPath) async throws -> DirectoryTotals {
+    /// in `unreadable` and skipped. Without `includeHidden`, hidden items are left out and hidden
+    /// folders are not entered (Count Files with hidden files not shown).
+    public func totals(of directory: VFSPath, includeHidden: Bool = true) async throws -> DirectoryTotals {
         var totals = DirectoryTotals()
         var pending = [directory]
         var isRoot = true
@@ -38,6 +39,7 @@ extension FileSystemProvider {
                 for try await batch in list(folder) {
                     try Task.checkCancellation()
                     for item in batch {
+                        if !includeHidden, item.isHidden { continue }
                         if case .directory = item.kind {
                             totals.folders += 1
                             pending.append(item.path)

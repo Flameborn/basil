@@ -36,6 +36,17 @@ public final class MenuLayout {
         onChange?()
     }
 
+    /// Replaces everything in a top-level menu (the Start menu after the user changed it); the
+    /// menu keeps its place. A missing menu is added at the end.
+    public func setItems(_ items: [MenuNode], of title: String) {
+        if let index = menus.firstIndex(where: { $0.title == title }) {
+            menus[index].items = items
+        } else {
+            menus.append(Menu(title: title, items: items))
+        }
+        onChange?()
+    }
+
     /// Takes a command out of every menu and the context menu (a plugin turned off); submenus
     /// left empty are removed too.
     public func remove(_ id: CommandID) {

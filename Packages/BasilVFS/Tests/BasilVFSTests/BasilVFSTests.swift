@@ -95,6 +95,28 @@ func collect(_ stream: AsyncThrowingStream<[FileItem], Error>) async throws -> [
         #expect(totals.unreadable == 0)
     }
 
+    @Test func leavesOutHiddenItemsAndWhatIsInHiddenFolders() async throws {
+        let tmp = try TempDir()
+        try tmp.file("shown.txt", "1")
+        try tmp.file(".hidden", "22")
+        try FileManager.default.createDirectory(at: tmp.url.appendingPathComponent(".git/objects"), withIntermediateDirectories: true)
+        try tmp.file(".git/objects/x", "333")
+        try FileManager.default.createDirectory(at: tmp.url.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try tmp.file("sub/.DS_Store", "4444")
+        try tmp.file("sub/y", "55555")
+        // A name without a dot hidden by its flag (chflags hidden).
+        try tmp.file("flagged", "666666")
+        _ = tmp.url.appendingPathComponent("flagged").withUnsafeFileSystemRepresentation { chflags($0!, UInt32(UF_HIDDEN)) }
+
+        let all = try await provider.totals(of: tmp.vfs)
+        #expect(all.files == 6)
+        #expect(all.folders == 3)
+        let shown = try await provider.totals(of: tmp.vfs, includeHidden: false)
+        #expect(shown.files == 2)
+        #expect(shown.folders == 1)
+        #expect(shown.bytes == 6)
+    }
+
     @Test func skipsUnreadableSubfoldersButFailsForTheFolderItself() async throws {
         let tmp = try TempDir()
         let locked = tmp.url.appendingPathComponent("locked")

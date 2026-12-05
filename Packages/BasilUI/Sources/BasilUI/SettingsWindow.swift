@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The sections of Settings, in the sidebar's order.
 public enum SettingsTab: String, Hashable, Sendable, CaseIterable {
-    case general, views, display, navigation, search, bookmarks, copying, editing, sounds, keys, plugins, themes
+    case general, views, display, navigation, search, bookmarks, startMenu, copying, editing, sounds, keys, plugins, themes
 
     var title: String {
         switch self {
@@ -17,6 +17,7 @@ public enum SettingsTab: String, Hashable, Sendable, CaseIterable {
         case .navigation: "Navigation"
         case .search: "Search"
         case .bookmarks: "Bookmarks"
+        case .startMenu: "Start Menu"
         case .copying: "Copying"
         case .editing: "Editor and Terminal"
         case .sounds: "Sounds and Speech"
@@ -40,6 +41,8 @@ public final class SettingsWindowController: NSWindowController {
     private let navigation = SettingsNavigation()
     /// The commands whose keys the Keys tab changes (set by the main window).
     static var commands: CommandRegistry?
+    /// Runs a command in the main window (Try It in Start Menu; set by the main window).
+    static var runCommand: ((CommandID) -> Void)?
     /// Check Now in General (set by the main window).
     static var checkForUpdates: (() -> Void)?
     /// The search index's status and Rebuild in Search (set by the main window).
@@ -324,7 +327,7 @@ struct SettingsView: View {
     static func sections(keys: KeysModel?) -> [SettingsTab] {
         SettingsTab.allCases.filter { tab in
             switch tab {
-            case .keys: keys != nil
+            case .keys, .startMenu: keys != nil
             case .plugins: SettingsWindowController.plugins != nil
             case .search: SettingsWindowController.searchIndex != nil
             default: true
@@ -351,6 +354,7 @@ struct SettingsView: View {
                 Form { SearchIndexSettings(store: store, index: index) }.settingsForm()
             }
         case .bookmarks: BookmarkSettings(store: store)
+        case .startMenu: if let keys { StartMenuSettings(store: store, keys: keys) }
         case .copying: CopySettings(store: store)
         case .editing: EditorSettings(store: store)
         case .sounds: FeedbackSettingsView(store: store)

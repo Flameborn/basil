@@ -174,6 +174,20 @@ final class PaneModel {
         return items.map { item in folderSizes[item.path].map(item.withSize) ?? item }
     }
 
+    /// Count Files: everything inside the folders, hidden items only when the pane shows them.
+    /// Changes nothing in the pane.
+    func countFiles(in folders: [VFSPath]) async throws -> DirectoryTotals {
+        let includeHidden = showHidden
+        var total = DirectoryTotals()
+        for folder in folders {
+            let provider = try registry.provider(for: folder.location)
+            // Detached so the walk never runs on the main actor; cancellation is passed on by hand.
+            let walk = Task.detached(priority: .userInitiated) { try await provider.totals(of: folder, includeHidden: includeHidden) }
+            total = total + (try await withTaskCancellationHandler { try await walk.value } onCancel: { walk.cancel() })
+        }
+        return total
+    }
+
     /// Calculates the recursive size of each folder (one after another), then shows the sizes in
     /// the Size column. Cancelling the calling task stops the walk. Results for a folder the pane
     /// has left meanwhile are dropped (the returned totals are still correct).

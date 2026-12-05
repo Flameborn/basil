@@ -6,6 +6,10 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+- A Start menu like Total Commander's, in the menu bar after Show. Make your own entries in Settings, Start Menu: shell commands (shown in the output window, run in a terminal, or in the background with only the result spoken), opening items with an app, going to a folder in either pane or a new tab, or any of Basil's commands. Entries can sit in submenus, between separators, and have their own keys. Commands take Total Commander's placeholders (%P, %N, %S, %T, %L and more), quoted for the shell automatically, %[Question] asks for a value when the entry runs, and an entry can show its command for changes before it runs. Add Example offers ready-made entries to start from, and Try It runs an entry from Settings.
+- Count Files (Cmd+Shift+N, Files menu) says how many files and folders the selected folders hold, all the way down, or the current folder when no folder is selected. Hidden files are counted only when the pane shows them.
+- Go to Path on Clipboard (Cmd+G, Commands, Go To) goes straight to a path copied from anywhere: a folder opens, a file opens its folder with the cursor on it. Paths copied in Terminal (with backslashes), in quotes, as file:// addresses or as files copied in Finder all work.
+
 ## 0.6.0 - 2026-12-04
 
 - F3 shows Markdown, Textile, reStructuredText, AsciiDoc and Org documents rendered, CSV and TSV files as tables, and JSON and XML files indented, in a new viewer window made for VoiceOver (headings, lists and tables to move through). Cmd+U shows the source, N and P go to the next and previous document, Cmd+F finds in the page, Cmd+Plus and Cmd+Minus zoom, Cmd+P prints, Escape closes. Other files still open in Quick Look. The formats come from the new Document Previews plugin, which is on by default; plugins can add formats with basil.previewer.

@@ -19,7 +19,7 @@ enum BuiltinMenus {
                 .submenu("Checksums", c("file.checksumCreate", "file.checksumVerify")),
                 .submenu("Split", c("file.split", "file.combine")),
                 .separator,
-            ] + c("file.compare", "file.calculateSize"))
+            ] + c("file.compare", "file.calculateSize", "file.countFiles"))
 
         layout.addMenu("Mark", items:
             c("select.toggle", "select.group", "select.ungroup") + [.separator]
@@ -28,7 +28,7 @@ enum BuiltinMenus {
             ])
 
         layout.addMenu("Commands", items: [
-            .submenu("Go To", c("go.path") + [.separator]
+            .submenu("Go To", c("go.path", "go.clipboard") + [.separator]
                 + c("go.home", "go.desktop", "go.documents", "go.downloads", "go.applications",
                     "go.utilities", "go.iCloud", "go.computer") + [.separator]
                 // No First Item / Last Item (Home, End): VoiceOver reads a menu item's title when
@@ -52,6 +52,9 @@ enum BuiltinMenus {
             .submenu("Sort By", c("sort.name", "sort.ext", "sort.date", "sort.size", "sort.unsorted")),
             .separator,
         ] + c("view.options", "pane.toggleHidden", "pane.readStatus"))
+
+        // After Show, Total Commander's place; filled from Settings > Start Menu (StartMenuCommands.swift).
+        layout.addMenu(StartMenu.menuTitle, items: StartMenu.menuNodes([]))
 
         layout.addMenu("Tabs", items:
             c("tab.new", "tab.duplicate", "tab.openCursorFolder", "tab.close", "tab.closeOthers") + [.separator]

@@ -70,6 +70,7 @@ final class PaneViewController: NSViewController {
     private var isApplyingColumns = false
     private var widthSaveTask: Task<Void, Never>?
     private var sizeTask: Task<Void, Never>?
+    private var countTask: Task<Void, Never>?
 
     /// Last folder visited per volume (volume root path -> folder), for the drive menu.
     private var lastDirectoryByVolume: [String: String]
@@ -688,6 +689,43 @@ final class PaneViewController: NSViewController {
                 self.delegate?.pane(self, announce: Self.describe(error))
             }
         }
+    }
+
+    /// Count Files (Cmd+Shift+N): files and folders inside the selected (or cursor) folders, all
+    /// the way down, hidden items only when the pane shows them. With no folder among them, the
+    /// pane's own folder is counted. "Counting" is only said when it takes more than a second.
+    func countFiles(of items: [FileItem]) {
+        let folders = items.filter(\.isDirectoryLike)
+        let targets = folders.isEmpty ? [model.directory] : folders.map(\.path)
+        let name = folders.count == 1 ? folders[0].name
+            : folders.isEmpty ? (Listings.info(model.directory.location)?.title ?? commandLineFolderName) : nil
+        countTask?.cancel()
+        countTask = Task { [weak self] in
+            let notice = Task { [weak self] in
+                try await Task.sleep(for: .seconds(1))
+                guard let self else { return }
+                self.delegate?.pane(self, announce: "Counting")
+            }
+            defer { notice.cancel() }
+            guard let self else { return }
+            do {
+                let total = try await self.model.countFiles(in: targets)
+                notice.cancel()
+                self.delegate?.pane(self, announce: Self.describeCount(total, name: name, folders: targets.count))
+            } catch is CancellationError {
+            } catch {
+                self.delegate?.pane(self, announce: Self.describe(error))
+            }
+        }
+    }
+
+    /// "Alpha, 1,240 files, 85 folders" or "In 3 folders, 1,240 files, 85 folders".
+    static func describeCount(_ total: DirectoryTotals, name: String?, folders: Int) -> String {
+        func count(_ n: Int, _ word: String) -> String { "\(n.formatted()) \(word)\(n == 1 ? "" : "s")" }
+        var text = name.map { "\($0), " } ?? "In \(count(folders, "folder")), "
+        text += "\(count(total.files, "file")), \(count(total.folders, "folder"))"
+        if total.unreadable > 0 { text += ", \(count(total.unreadable, "folder")) could not be read" }
+        return text
     }
 
     /// Folders selected with Space wait here and are calculated one after another, so the Size
