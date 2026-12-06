@@ -22,6 +22,9 @@ public enum PrivilegedRequest: Codable, Sendable {
     /// made by Basil, so the dialog belongs to the user's session. Must succeed before anything
     /// else on a connection.
     case authorize(authorization: Data, prompt: String)
+    /// Answered with `.done` before `authorize`: Basil checks that the helper runs at all
+    /// before it waits for a password.
+    case ping
     case list(String)
     case item(String)
     case fingerprint(String)

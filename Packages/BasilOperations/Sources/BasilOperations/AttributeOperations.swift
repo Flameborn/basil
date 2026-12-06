@@ -119,7 +119,8 @@ public struct ChangeAttributesOperation: QueueOperation {
             let what = left.count == 1 ? left[0].path.name : itemsText(left.count)
             context.progress(nil, "Waiting for the administrator password to change the attributes of \(what)")
             do {
-                try await files.begin(prompt: "Basil wants to change the attributes of \(what).")
+                let prompt = "Basil wants to change the attributes of \(what)."
+                try await context.untilCancelled { try await files.begin(prompt: prompt) }
             } catch is CancellationError {
                 throw CancellationError()
             } catch {

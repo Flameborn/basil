@@ -32,6 +32,9 @@ func makeAdminEngine(_ provider: PrivilegedLocalProvider, _ monitor: TestMonitor
         try box.write("a.txt", Data("a".utf8))
         let provider = try await adminProvider(authorized: false)
         await #expect(throws: VFSError.self) { _ = try await provider.item(at: admin(box.path("a.txt"))) }
+        // Only the check that the helper runs at all is answered.
+        let service = PrivilegedFileService { _, _ in throw WireError.declined }
+        if case .done = await service.handle(.ping) {} else { Issue.record("ping was not answered") }
         let declining = PrivilegedLocalProvider(transport: PrivilegedFileService { _, _ in throw WireError.declined })
         await #expect(throws: PrivilegedAccessDeclined.self) {
             try await declining.authorize(authorization: Data(), prompt: "test")
@@ -271,6 +274,34 @@ final class FakeAdministratorFiles: AdministratorFiles, @unchecked Sendable {
         #expect(failures == 1)
         #expect(try box.names("locked") == [])
     }
+
+    /// A helper that never answers (launchd could not start it) must not hold the item for
+    /// ever: cancelling it ends the wait for the password.
+    @Test func cancellingWhileTheHelperNeverAnswersStopsTheItem() async throws {
+        let box = try Sandbox()
+        try box.mkdir("locked")
+        try box.write("a.txt", Data("a".utf8))
+        chmod(box.path("locked").path, 0o555)
+        defer { chmod(box.path("locked").path, 0o755) }
+        let r = registry()
+        let queue = FileOperationQueue()
+        let item = queue.add(TransferOperation(mode: .copy, sources: [box.path("a.txt")], target: box.path("locked"),
+                                               registry: r, options: .init(), administrator: SilentAdministratorFiles()))
+        _ = await waitUntil(.seconds(5)) { item.log.contains("Needs an administrator: copy a.txt into locked") }
+        queue.cancel(item.id)
+        _ = await waitUntil(.seconds(5)) { item.state.isDone }
+        #expect(item.state == .cancelled)
+        #expect(try box.names("locked") == [])
+    }
+}
+
+/// An administrator helper that never answers; only a cancelled task ends its `begin`.
+struct SilentAdministratorFiles: AdministratorFiles {
+    func begin(prompt: String) async throws {
+        while true { try await Task.sleep(for: .seconds(1)) }
+    }
+
+    func end() async {}
 }
 
 @MainActor

@@ -1,5 +1,6 @@
 import AppKit
 import BasilCore
+import BasilVFS
 import BasilIntegrations
 import BasilPlugins
 import BasilUsage
@@ -772,25 +773,27 @@ struct CopySettings: View {
 
 /// The administrator helper's state and a way to remove it.
 struct AdministratorHelperSettings: View {
-    @State private var status = HelperAccess.statusText
+    @State private var status = HelperInstallation.statusText
     @State private var message = ""
 
     var body: some View {
         Text("Administrator helper: \(status)")
             .accessibilityIdentifier("settings.helperStatus")
-        Text("Copying or moving items into folders you may not change (Applications, Library) asks for an administrator password and works through a helper that macOS runs for Basil. The first time, macOS asks you to allow it under Allow in the Background in System Settings. New items made this way belong to the system administrator (root).")
+        Text("Copying or moving items into folders you may not change (Applications, Library) asks for an administrator password and works through a helper that runs as the system administrator. The first time, Basil asks to install it in the Library folder of the startup disk, which also needs an administrator password. macOS lists it under Allow in the Background in System Settings, where it must stay on. New items made this way belong to the system administrator (root).")
             .font(.callout)
             .foregroundStyle(Theme.secondaryTextColor)
         HStack {
             Button("Remove Helper") {
                 Task { @MainActor in
                     do {
-                        try await HelperAccess.service.unregister()
+                        try await HelperInstallation.remove()
                         message = "The helper was removed."
+                    } catch is PrivilegedAccessDeclined {
+                        message = "The helper was not removed."
                     } catch {
                         message = "The helper could not be removed: \(error.localizedDescription)"
                     }
-                    status = HelperAccess.statusText
+                    status = HelperInstallation.statusText
                 }
             }
             .disabled(status == "Not installed")

@@ -38,12 +38,6 @@ targets:
       - path: Plugins
         type: folder
         buildPhase: resources
-      # The administrator helper's launchd job, registered through SMAppService.daemon.
-      - path: App/LaunchDaemons/com.flameborn.basil.helper.plist
-        buildPhase:
-          copyFiles:
-            destination: wrapper
-            subpath: Contents/Library/LaunchDaemons
     info:
       path: App/Resources/Info.plist
       properties:
@@ -100,7 +94,7 @@ targets:
       - package: BasilPlugins
       - package: BasilIntegrations
       - package: BasilUI
-      # Contents/MacOS/BasilHelper (the plist's BundleProgram).
+      # Contents/MacOS/BasilHelper, which Basil installs in /Library/PrivilegedHelperTools.
       - target: BasilHelper
         embed: true
         codeSign: true

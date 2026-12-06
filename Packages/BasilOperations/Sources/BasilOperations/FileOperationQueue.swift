@@ -524,6 +524,24 @@ public final class OperationContext: Sendable {
 
     public var isCancelled: Bool { gate.isCancelled || Task.isCancelled }
 
+    /// Runs `body` until it ends or the item is cancelled, whichever comes first; on a cancel the
+    /// body's task is cancelled and this throws `CancellationError`. For waits that call no
+    /// `checkpoint` (the administrator helper and its password dialog).
+    public func untilCancelled<T: Sendable>(_ body: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T?.self) { group in
+            group.addTask { try await body() }
+            group.addTask { [self] in
+                while !isCancelled { try await Task.sleep(for: .milliseconds(250)) }
+                throw CancellationError()
+            }
+            defer { group.cancelAll() }
+            while let result = try await group.next() {
+                if let result { return result }
+            }
+            throw CancellationError()
+        }
+    }
+
     /// Reports progress. Throttled to about ten updates a second; the final update
     /// (fraction 1) always goes through.
     public func progress(_ fraction: Double?, _ detail: String) {

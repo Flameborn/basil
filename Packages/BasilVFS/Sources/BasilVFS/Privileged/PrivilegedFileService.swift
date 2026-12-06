@@ -2,7 +2,7 @@ import BasilCore
 import Foundation
 
 /// The helper's side of one connection: runs each request on `LocalProvider` and keeps the files
-/// it opened. Nothing but `authorize` is answered until `authorize` has succeeded; `authorizer`
+/// it opened. Nothing but `authorize` and `ping` is answered until `authorize` has succeeded; `authorizer`
 /// is the check (the helper's asks macOS for the administrator password, tests allow at once).
 /// Closing the connection closes its files (`closeAll`).
 public actor PrivilegedFileService {
@@ -37,6 +37,7 @@ public actor PrivilegedFileService {
                 authorized = true
                 return .done
             }
+            if case .ping = request { return .done }
             guard authorized else { return .failure(.notAuthorized) }
             return try await perform(request)
         } catch {
@@ -53,7 +54,7 @@ public actor PrivilegedFileService {
 
     private func perform(_ request: PrivilegedRequest) async throws -> PrivilegedReply {
         switch request {
-        case .authorize:
+        case .authorize, .ping:
             return .done
         case .list(let path):
             var items: [WireItem] = []

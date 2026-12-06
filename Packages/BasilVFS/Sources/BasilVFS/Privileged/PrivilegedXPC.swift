@@ -5,9 +5,15 @@ import Synchronization
 
 /// Names shared by Basil and its administrator helper.
 public enum BasilHelper {
-    /// The launchd label and mach service of the helper (Contents/Library/LaunchDaemons/<label>.plist).
-    public static let label = "com.flameborn.basil.helper"
-    public static let plistName = "com.flameborn.basil.helper.plist"
+    /// The helper's code signing identifier, which each side checks the other against.
+    public static let identifier = "com.flameborn.basil.helper"
+    /// The launchd label and mach service of the installed helper. Not `identifier`: that was
+    /// the label of the SMAppService daemon, which macOS never started for a self-signed Basil
+    /// (launchd could not find its BundleProgram), and an old registration may still hold it.
+    public static let label = "com.flameborn.basil.administrator-helper"
+    /// Where Basil installs the helper (root-owned, so only an administrator can replace it).
+    public static let installedToolPath = "/Library/PrivilegedHelperTools/com.flameborn.basil.administrator-helper"
+    public static let installedPlistPath = "/Library/LaunchDaemons/com.flameborn.basil.administrator-helper.plist"
     public static let appIdentifier = "com.flameborn.basil"
     /// Basil's own authorization right. `system.privilege.admin` is granted to root processes
     /// without a password (allow-root), so the helper could not tell whether the user agreed.
@@ -50,7 +56,7 @@ public final class PrivilegedXPCClient: PrivilegedTransport, @unchecked Sendable
 
     /// Nil when Basil has no certificate to check the helper against.
     public init?() {
-        guard let requirement = BasilHelper.peerRequirement(identifier: BasilHelper.label) else { return nil }
+        guard let requirement = BasilHelper.peerRequirement(identifier: BasilHelper.identifier) else { return nil }
         connection = NSXPCConnection(machServiceName: BasilHelper.label, options: .privileged)
         connection.remoteObjectInterface = NSXPCInterface(with: BasilHelperXPC.self)
         connection.setCodeSigningRequirement(requirement)
@@ -71,20 +77,44 @@ public final class PrivilegedXPCClient: PrivilegedTransport, @unchecked Sendable
         return withUnsafeBytes(of: &form) { Data($0) }
     }
 
+    /// Sends one request and waits for the answer. A cancelled task closes the connection, so
+    /// a request that never gets an answer (a helper launchd cannot start) still ends.
     public func send(_ request: PrivilegedRequest) async throws -> PrivilegedReply {
         let data = try PrivilegedCoding.encode(request)
-        let reply: Data = try await withCheckedThrowingContinuation { continuation in
-            let once = ResumeOnce(continuation)
-            let proxy = connection.remoteObjectProxyWithErrorHandler { error in
-                once.resume(.failure(VFSError.failed("The administrator helper could not be reached: \(error.localizedDescription)")))
-            } as? BasilHelperXPC
-            guard let proxy else {
-                once.resume(.failure(VFSError.failed("The administrator helper could not be reached")))
-                return
+        let reply: Data = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let once = ResumeOnce(continuation)
+                let proxy = connection.remoteObjectProxyWithErrorHandler { error in
+                    once.resume(.failure(VFSError.failed("The administrator helper could not be reached: \(error.localizedDescription)")))
+                } as? BasilHelperXPC
+                guard let proxy else {
+                    once.resume(.failure(VFSError.failed("The administrator helper could not be reached")))
+                    return
+                }
+                proxy.handle(data) { once.resume(.success($0)) }
             }
-            proxy.handle(data) { once.resume(.success($0)) }
+        } onCancel: {
+            connection.invalidate()
         }
+        try Task.checkCancellation()
         return try PrivilegedCoding.decode(PrivilegedReply.self, from: reply)
+    }
+
+    /// Whether the helper answers within `limit` (launchd starts it on the first message).
+    /// The connection is closed when it does not.
+    public func answers(within limit: Duration) async -> Bool {
+        let answered = await withTaskGroup(of: Bool.self) { group in
+            group.addTask { (try? await self.send(.ping)) != nil }
+            group.addTask {
+                try? await Task.sleep(for: limit)
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+        if !answered { await close() }
+        return answered
     }
 
     public func close() async {

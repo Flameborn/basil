@@ -1,4 +1,5 @@
-// BasilHelper: Basil's administrator helper, a launchd daemon (SMAppService) that runs as root.
+// BasilHelper: Basil's administrator helper, a launchd daemon that runs as root (installed by Basil
+// in /Library/PrivilegedHelperTools, its job in /Library/LaunchDaemons).
 // It does local file calls for Basil when the user gave an administrator password for an
 // operation (copying or moving into /Applications or /Library, for example). It accepts only
 // Basil signed with the same certificate, asks for the password through macOS for every

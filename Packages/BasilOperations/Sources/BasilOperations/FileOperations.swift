@@ -126,7 +126,9 @@ public struct TransferOperation: QueueOperation {
         context.log("Needs an administrator: \(reason)")
         context.progress(nil, "Waiting for the administrator password")
         do {
-            try await administrator.begin(prompt: "Basil wants to \(reason). You may not change it as yourself, so an administrator password is needed.")
+            try await context.untilCancelled { [administrator] in
+                try await administrator.begin(prompt: "Basil wants to \(reason). You may not change it as yourself, so an administrator password is needed.")
+            }
         } catch is CancellationError {
             throw CancellationError()
         } catch is PrivilegedAccessDeclined {
@@ -687,7 +689,8 @@ public struct DeleteOperation: QueueOperation {
             let what = pending.count == 1 ? pending[0].name : itemsText(pending.count)
             context.progress(nil, "Waiting for the administrator password to \(toTrash ? "move \(what) to the Trash" : "delete \(what)")")
             do {
-                try await files.begin(prompt: AdministratorRemoval.prompt(for: pending.map(\.path), toTrash: toTrash))
+                let prompt = AdministratorRemoval.prompt(for: pending.map(\.path), toTrash: toTrash)
+                try await context.untilCancelled { try await files.begin(prompt: prompt) }
             } catch is CancellationError {
                 throw CancellationError()
             } catch is PrivilegedAccessDeclined {
