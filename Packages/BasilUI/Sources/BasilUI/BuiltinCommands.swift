@@ -172,6 +172,13 @@ enum BuiltinCommands {
               defaultKeys: [K(.numpad("*")), K(.character("8"), [.command, .shift])]) { _ in w?.invertSelection() },
             C(id: "select.restore", title: "Restore Selection",
               defaultKeys: [K(.numpad("/")), K(.character("/"), .command)]) { _ in w?.restoreSelection() },
+            // TC's selection tools; no default keys there either.
+            C(id: "select.save", title: "Save Selection") { _ in w?.saveSelection() },
+            C(id: "select.saveToFile", title: "Save Selection to File...") { _ in w?.saveSelectionToFile() },
+            C(id: "select.loadFromFile", title: "Load Selection from File...") { _ in w?.loadSelectionFromFile() },
+            C(id: "select.fromClipboard", title: "Select Names on Clipboard") { _ in w?.selectFromClipboard() },
+            C(id: "view.onlySelected", title: "Show Only Selected",
+              isChecked: { _ in pane()?.model.onlySelected != nil }) { _ in w?.toggleOnlySelected() },
             // TC's Shift+F2: selects in both panes what the other lacks or has older.
             C(id: "select.compareDirectories", title: "Compare Directories",
               defaultKeys: [K(.function(2), .shift)]) { _ in w?.compareDirectories() },

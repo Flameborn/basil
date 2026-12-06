@@ -23,7 +23,8 @@ enum BuiltinMenus {
 
         layout.addMenu("Mark", items:
             c("select.toggle", "select.group", "select.ungroup") + [.separator]
-            + c("select.all", "select.allFiles", "select.allFolders", "select.none", "select.invert", "select.restore") + [.separator]
+            + c("select.all", "select.allFiles", "select.allFolders", "select.none", "select.invert") + [.separator]
+            + c("select.save", "select.restore", "select.saveToFile", "select.loadFromFile", "select.fromClipboard") + [.separator]
             + c("select.compareDirectories") + [
                 .submenu("Same Extension", c("select.sameExtension", "select.deselectSameExtension")),
             ])
@@ -53,7 +54,7 @@ enum BuiltinMenus {
                 + (1...9).map { N.command(CommandID(rawValue: "view.custom\($0)")) }),
             .submenu("Sort By", c("sort.name", "sort.ext", "sort.date", "sort.size", "sort.unsorted")),
             .separator,
-        ] + c("view.branch", "view.options", "pane.toggleHidden", "pane.readStatus"))
+        ] + c("view.branch", "view.onlySelected", "view.options", "pane.toggleHidden", "pane.readStatus"))
 
         // After Show, Total Commander's place; filled from Settings > Start Menu (StartMenuCommands.swift).
         layout.addMenu(StartMenu.menuTitle, items: StartMenu.menuNodes([]))

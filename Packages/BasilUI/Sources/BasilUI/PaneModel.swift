@@ -30,6 +30,9 @@ final class PaneModel {
     private(set) var sortOrder = ListSortOrder.default
     private(set) var showHidden = false
     private(set) var filter: NameFilter?
+    /// Show > Only Selected: the items selected when it was turned on, the only ones listed until
+    /// it is turned off or the pane shows another folder.
+    private(set) var onlySelected: Set<VFSPath>?
     /// Calculated folder sizes (Cmd+Shift+S), kept until the pane shows another folder.
     private(set) var folderSizes: [VFSPath: Int64] = [:]
 
@@ -92,6 +95,7 @@ final class PaneModel {
                     self.selected = []
                     self.folderSizes = [:]
                     self.filter = nil // Quick filter is cleared on directory change.
+                    self.onlySelected = nil
                 } else if !keepState {
                     self.selected = self.selected.intersection(sorted.map(\.path))
                 }
@@ -153,16 +157,25 @@ final class PaneModel {
         Task { await rebuildRows(cursor: cursor) }
     }
 
+    /// Show > Only Selected on (the current selection) or off.
+    func setOnlySelected(_ on: Bool, cursor: VFSPath?) {
+        onlySelected = on ? selected : nil
+        Task { await rebuildRows(cursor: cursor) }
+    }
+
     private func rebuildRows(cursor: VFSPath?) async {
         let items = allItems
         let showHidden = showHidden
         let filter = filter
+        let only = onlySelected
         let gen = generation
         rowsGeneration += 1
         let rowsGen = rowsGeneration
         let cursor = pendingLoadCursor ?? cursor
         let rows = await Task.detached(priority: .userInitiated) { () -> [FileItem] in
-            items.filter { (showHidden || !$0.isHidden) && (filter?.matches($0.name) ?? true) }
+            items.filter {
+                (showHidden || !$0.isHidden) && (filter?.matches($0.name) ?? true) && (only?.contains($0.path) ?? true)
+            }
         }.value
         guard gen == generation, rowsGen == rowsGeneration else { return }
         pendingLoadCursor = nil
@@ -312,6 +325,27 @@ final class PaneModel {
         }
         onEvent?(.selectionChanged)
         return changed
+    }
+
+    /// Mark > Save Selection: Num/ then restores this selection (by name).
+    func saveSelection() {
+        previousSelection = Set(selected.map(\.name))
+    }
+
+    /// Load Selection from File and Select Names on Clipboard: the selection becomes the visible
+    /// items named in `lines` (a name, or a full path of an item here). Returns how many.
+    @discardableResult
+    func selectNamed(_ lines: [String]) -> Int {
+        var names: Set<String> = []
+        var paths: Set<String> = []
+        for raw in lines {
+            var line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty { continue }
+            if line.count > 1, line.hasSuffix("/") { line.removeLast() }
+            if line.contains("/") { paths.insert(line) } else { names.insert(line) }
+        }
+        let matching = rows.filter { names.contains($0.name) || paths.contains($0.path.path) }.map(\.path)
+        return replaceSelection(with: Set(matching))
     }
 
     /// Num/: selects the visible items whose names were selected before the last bulk change.

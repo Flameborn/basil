@@ -1094,7 +1094,7 @@ final class PaneViewController: NSViewController {
         if model.isLoading { return "Loading..." }
         return StatusSummary(rows: model.rows, selected: model.selected)
             .text(size: formatters.size, freeSpace: freeSpace?.directory == model.directory ? freeSpace?.space : nil,
-                  filter: model.filter?.text, hiddenShown: model.showHidden)
+                  filter: model.filter?.text, hiddenShown: model.showHidden, onlySelected: model.onlySelected != nil)
     }
 
     /// Free space of the shown folder's volume, read off the main thread after each reload (local

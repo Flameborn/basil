@@ -994,3 +994,41 @@ public struct MultiRenameOperation: QueueOperation {
         try? data.write(to: undoLog, options: .atomic)
     }
 }
+
+/// Writes a small text file (Mark > Save Selection to File): through a partial file in the same
+/// folder, flushed, then renamed into place (replacing what is there; the save panel asked).
+public struct SaveTextFileOperation: QueueOperation {
+    public let path: VFSPath
+    public let text: String
+    let registry: ProviderRegistry
+
+    public init(path: VFSPath, text: String, registry: ProviderRegistry) {
+        self.path = path
+        self.text = text
+        self.registry = registry
+    }
+
+    public var kind: OperationKind { .newFile }
+    public var title: String { "Save \(path.name)" }
+
+    public func run(_ context: OperationContext) async throws {
+        guard let folder = path.parent else { throw VFSError.notADirectory(path) }
+        context.items(done: 0, total: 1)
+        let provider = try registry.writableProvider(for: path.location)
+        let partial = folder.appending(".basil-partial-\(UUID().uuidString)")
+        let file = try await provider.createFile(partial)
+        do {
+            try await file.write(Data(text.utf8), at: 0)
+            _ = try await file.apply(FileMetadata(permissions: 0o644))
+            try await file.synchronize()
+            await file.close()
+            try await provider.rename(partial, to: path, replacing: true)
+        } catch {
+            await file.close()
+            try? await provider.remove(partial)
+            throw error
+        }
+        context.items(done: 1, total: 1)
+        context.log("Saved \(path.path)")
+    }
+}

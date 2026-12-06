@@ -290,6 +290,25 @@ final class PaneUITests: XCTestCase {
         XCTAssertTrue(waitFor { !self.names(in: self.leftTable).contains("song.mp3") }, "\(names(in: leftTable))")
     }
 
+    /// Mark > Select Names on Clipboard, then Show > Show Only Selected and back.
+    func testSelectNamesOnClipboardAndShowOnlySelected() {
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("song.mp3\nnotes.md\nmissing.txt\n", forType: .string)
+        let menuBar = app.menuBars.firstMatch
+        menuBar.menuBarItems["Mark"].click()
+        menuBar.menuItems["Select Names on Clipboard"].click()
+        let status = app.staticTexts["pane.left.status"]
+        XCTAssertTrue(waitFor { (status.value as? String)?.hasPrefix("Selected 2 of 4 files,") == true }, "\(status.value ?? "")")
+        menuBar.menuBarItems["Show"].click()
+        menuBar.menuItems["Show Only Selected"].click()
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable) == ["notes.md", "song.mp3"] }, "\(names(in: leftTable))")
+        XCTAssertTrue(waitFor { (status.value as? String)?.contains("only selected items shown") == true }, "\(status.value ?? "")")
+        menuBar.menuBarItems["Show"].click()
+        menuBar.menuItems["Show Only Selected"].click()
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 }, "\(names(in: leftTable))")
+    }
+
     func testCalculateFolderSize() {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
         XCTAssertEqual(cellLabels(leftTable.tableRows.element(boundBy: 0)).prefix(2), ["Alpha", "dir"])

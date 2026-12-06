@@ -63,6 +63,32 @@ import Testing
         #expect(names == ["a.txt", "b.txt"])
     }
 
+    /// Load Selection from File and Select Names on Clipboard: names or full paths, one per line.
+    @Test func selectNamedTakesNamesAndPaths() {
+        let count = model.selectNamed(["a.txt", "  \(root.path)/Folder/  ", "", "missing.txt", "/elsewhere/c.mp3"])
+        #expect(count == 2)
+        #expect(names == ["a.txt", "Folder"])
+        // The earlier selection can be restored; Save Selection makes Num/ restore this one.
+        model.saveSelection()
+        model.deselectAll()
+        model.restoreSelection()
+        #expect(names == ["a.txt", "Folder"])
+    }
+
+    @Test func showOnlySelected() async throws {
+        _ = model.selectNamed(["a.txt", "c.mp3"])
+        model.setOnlySelected(true, cursor: nil)
+        try #require(await poll { self.model.rows.count == 2 })
+        #expect(model.rows.map(\.name) == ["a.txt", "c.mp3"])
+        // Deselecting keeps the item listed until the view is turned off.
+        model.deselectAll()
+        model.setFilter(nil, cursor: nil)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.rows.count == 2)
+        model.setOnlySelected(false, cursor: nil)
+        try #require(await poll { self.model.rows.count == 4 })
+    }
+
     @Test func rangesIncludeCursorAndKeepSelectionsOutsideRange() {
         model.toggleSelection(model.rows[3].path)
         model.selectRange(from: 1, to: 0)

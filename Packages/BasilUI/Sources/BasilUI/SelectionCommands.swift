@@ -1,6 +1,8 @@
 import AppKit
 import BasilCore
 import BasilIntegrations
+import BasilOperations
+import BasilVFS
 
 /// Total Commander's numpad selection commands: Num+ / Num- select or deselect a group by mask,
 /// Num* inverts, Num/ restores, Option+Num+ / Option+Num- work on the cursor file's extension.
@@ -45,6 +47,96 @@ extension MainWindowController {
         guard !pane.model.previousSelection.isEmpty else { return announce("No earlier selection") }
         pane.model.restoreSelection()
         announceSelection(in: pane, select: true, changed: 1)
+    }
+
+    /// Mark > Save Selection: Restore Selection (Num/) then brings this selection back.
+    func saveSelection() {
+        let pane = activePane
+        guard !pane.model.selected.isEmpty else { return announce("Nothing selected") }
+        pane.model.saveSelection()
+        announce("Saved selection, \(itemCount(pane.model.selected.count))")
+    }
+
+    /// Mark > Save Selection to File...: the selected names, one per line, in a text file.
+    func saveSelectionToFile() {
+        guard let window else { return }
+        let pane = activePane
+        let names = pane.model.rows.filter { pane.model.selected.contains($0.path) }.map(\.name)
+        guard !names.isEmpty else { return announce("Nothing selected") }
+        let panel = NSSavePanel()
+        panel.title = "Save Selection to File"
+        panel.message = "The selected names are saved one per line."
+        panel.nameFieldStringValue = "Selection.txt"
+        panel.directoryURL = URL(fileURLWithPath: (providers.localPath(of: pane.model.directory)
+            ?? .local(FileManager.default.homeDirectoryForCurrentUser.path)).path, isDirectory: true)
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            let path = VFSPath.local(url.path)
+            let queued = queue.add(SaveTextFileOperation(path: path, text: names.joined(separator: "\n") + "\n", registry: providers))
+            queued.whenDone = { [weak self] state in
+                guard let self, state == .finished else { return }
+                for p in [left, right] where p.model.directory == path.parent { p.model.reload(cursor: p.cursorPath) }
+            }
+        }
+    }
+
+    /// Mark > Load Selection from File...: selects the items named in a text file (names or full
+    /// paths, one per line; also lists made elsewhere).
+    func loadSelectionFromFile() {
+        guard let window else { return }
+        let pane = activePane
+        let panel = NSOpenPanel()
+        panel.title = "Load Selection from File"
+        panel.message = "Items named in the file (one name or path per line) are selected."
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        if let local = providers.localPath(of: pane.model.directory) {
+            panel.directoryURL = URL(fileURLWithPath: local.path, isDirectory: true)
+        }
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            Task {
+                let text = await Task.detached(priority: .userInitiated) { () -> String? in
+                    guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count <= 16 << 20 else { return nil }
+                    return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252)
+                }.value
+                guard let text else { return self.announce("Could not read \(url.lastPathComponent)") }
+                self.selectNamed(text.components(separatedBy: .newlines), in: pane)
+            }
+        }
+    }
+
+    /// Mark > Select Names on Clipboard (TC's Paste Selection): files copied in Finder, or text
+    /// with one name or path per line.
+    func selectFromClipboard() {
+        let board = NSPasteboard.general
+        let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        let lines = !urls.isEmpty ? urls.map(\.path) : (board.string(forType: .string)?.components(separatedBy: .newlines) ?? [])
+        guard lines.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else {
+            return announce("No names on the clipboard")
+        }
+        selectNamed(lines, in: activePane)
+    }
+
+    private func selectNamed(_ lines: [String], in pane: PaneViewController) {
+        let count = pane.model.selectNamed(lines)
+        Announcement.postImmediately(count == 0 ? "No matching items" : "Selected, \(itemCount(count))")
+    }
+
+    /// Show > Show Only Selected: the pane lists only the selected items until this is turned off
+    /// or another folder is shown.
+    func toggleOnlySelected() {
+        let pane = activePane
+        if pane.model.onlySelected != nil {
+            pane.model.setOnlySelected(false, cursor: pane.cursorPath)
+            return announce("Showing all items")
+        }
+        guard !pane.model.selected.isEmpty else { return announce("Nothing selected") }
+        let count = pane.model.selected.count
+        let cursor = pane.cursorPath.flatMap { pane.model.selected.contains($0) ? $0 : nil }
+            ?? pane.model.rows.first { pane.model.selected.contains($0.path) }?.path
+        pane.model.setOnlySelected(true, cursor: cursor)
+        announce("Showing only \(itemCount(count)) selected")
     }
 
     /// Same words as Space: "Selected, 3 items", "Deselected, 1 item", "Deselected".

@@ -25,7 +25,7 @@ struct StatusSummary: Equatable {
         }
     }
 
-    func text(size: SizeFormat, freeSpace: FreeSpace?, filter: String?, hiddenShown: Bool) -> String {
+    func text(size: SizeFormat, freeSpace: FreeSpace?, filter: String?, hiddenShown: Bool, onlySelected: Bool = false) -> String {
         var parts: [String] = []
         if files == 0 && folders == 0 {
             parts.append(filter == nil ? "Empty folder" : "No matching items")
@@ -42,6 +42,7 @@ struct StatusSummary: Equatable {
             if selectedBytes > 0 { parts.append(size.string(selectedBytes)) }
         }
         if let filter { parts.append("filter \(filter)") }
+        if onlySelected { parts.append("only selected items shown") }
         if hiddenShown { parts.append("hidden files shown") }
         if let freeSpace {
             // Always in the largest fitting unit, also when the columns show bytes or KB.
