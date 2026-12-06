@@ -20,9 +20,27 @@ extension MainWindowController {
         return activeSide == .left ? (mine, other) : (other, mine)
     }
 
+    /// Two folders for Compare by Content: two selected folders in the active pane, or the
+    /// selected (or cursor) folder in each pane. They open in Synchronize Directories.
+    var compareFolderPair: (left: VFSPath, right: VFSPath)? {
+        func isFolder(_ item: FileItem) -> Bool { item.isDirectoryLike }
+        let selected = activePane.model.selectedItems.filter(isFolder)
+        if selected.count == 2 { return (selected[0].path, selected[1].path) }
+        func one(_ pane: PaneViewController) -> FileItem? {
+            let marked = pane.model.selectedItems
+            if marked.count == 1 { return isFolder(marked[0]) ? marked[0] : nil }
+            return pane.cursorItem.flatMap { isFolder($0) ? $0 : nil }
+        }
+        guard selected.count < 2, let mine = one(activePane), let other = one(otherPane) else { return nil }
+        return activeSide == .left ? (mine.path, other.path) : (other.path, mine.path)
+    }
+
     func compareFiles() {
+        if comparePair == nil, let folders = compareFolderPair {
+            return synchronizeDirectories(left: folders.left, right: folders.right, compareNow: true)
+        }
         guard let pair = comparePair else {
-            announce("Select two files, or put the cursor on a file in each pane")
+            announce("Select two files or two folders, or put the cursor on one in each pane")
             return
         }
         let controller = CompareWindowController(left: pair.left, right: pair.right, registry: providers, settings: settings,

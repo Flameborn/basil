@@ -153,6 +153,9 @@ enum BuiltinCommands {
               defaultKeys: [K(.numpad("*")), K(.character("8"), [.command, .shift])]) { _ in w?.invertSelection() },
             C(id: "select.restore", title: "Restore Selection",
               defaultKeys: [K(.numpad("/")), K(.character("/"), .command)]) { _ in w?.restoreSelection() },
+            // TC's Shift+F2: selects in both panes what the other lacks or has older.
+            C(id: "select.compareDirectories", title: "Compare Directories",
+              defaultKeys: [K(.function(2), .shift)]) { _ in w?.compareDirectories() },
             C(id: "select.sameExtension", title: "Select Files with Same Extension",
               defaultKeys: [K(.numpad("+"), .option), K(.character("="), .option)]) { _ in w?.selectSameExtension(true) },
             C(id: "select.deselectSameExtension", title: "Deselect Files with Same Extension",
@@ -201,7 +204,8 @@ enum BuiltinCommands {
                 guard let w else { return }
                 w.activePane.countFiles(of: w.targetItems)
             },
-            C(id: "file.compare", title: "Compare by Content", isApplicable: { _ in w?.comparePair != nil }) { _ in w?.compareFiles() },
+            C(id: "file.compare", title: "Compare by Content",
+              isApplicable: { _ in w?.comparePair != nil || w?.compareFolderPair != nil }) { _ in w?.compareFiles() },
             C(id: "file.mkdir", title: "New Folder", defaultKeys: [K(.function(7))]) { _ in w?.makeDirectory() },
             C(id: "file.delete", title: "Delete", defaultKeys: [K(.function(8)), K(.forwardDelete)]) { _ in
                 w?.delete(permanently: false)

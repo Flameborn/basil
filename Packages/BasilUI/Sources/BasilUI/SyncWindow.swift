@@ -46,8 +46,10 @@ final class SyncWindowController: NSWindowController, NSWindowDelegate, NSTableV
     private var compared: (left: VFSPath, right: VFSPath)?
     var isComparing: Bool { task != nil }
 
+    nonisolated static let optionsKey = "sync.options"
+
     private enum Key {
-        static let options = "sync.options"
+        static let options = SyncWindowController.optionsKey
         static let show = "sync.show"
     }
 
@@ -80,7 +82,7 @@ final class SyncWindowController: NSWindowController, NSWindowDelegate, NSTableV
     }
 
     /// Shows the window with the two panes' folders (unless it is comparing) and the focus in the left field.
-    func show(left: VFSPath, right: VFSPath) {
+    func show(left: VFSPath, right: VFSPath, compareNow: Bool = false) {
         if !isComparing {
             leftFolder = left
             rightFolder = right
@@ -91,6 +93,7 @@ final class SyncWindowController: NSWindowController, NSWindowDelegate, NSTableV
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         window?.makeFirstResponder(leftField)
+        if compareNow, !isComparing { compare() }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -627,10 +630,30 @@ extension MainWindowController {
     func synchronizeDirectories() {
         let left = Listings.info(self.left.model.directory.location)?.origin ?? self.left.model.directory
         let right = Listings.info(self.right.model.directory.location)?.origin ?? self.right.model.directory
+        synchronizeDirectories(left: left, right: right, compareNow: false)
+    }
+
+    /// Opens Synchronize Directories with these folders; `compareNow` (Compare by Content on two
+    /// folders) starts comparing at once.
+    func synchronizeDirectories(left: VFSPath, right: VFSPath, compareNow: Bool) {
         if syncWindow == nil {
             syncWindow = SyncWindowController(controller: self, defaults: defaults, left: left, right: right)
         }
-        syncWindow?.show(left: left, right: right)
+        syncWindow?.show(left: left, right: right, compareNow: compareNow)
+    }
+
+    /// Mark > Compare Directories (TC's Shift+F2): in both panes, selects the items the other
+    /// pane lacks or has older (by date, with Synchronize Directories' tolerance), and says how
+    /// many. Nothing is read; subfolders are not entered.
+    func compareDirectories() {
+        guard left.model.directory != right.model.directory else { return announce("Both panes show the same folder") }
+        let options = defaults.data(forKey: SyncWindowController.optionsKey)
+            .flatMap { try? JSONDecoder().decode(SyncOptions.self, from: $0) } ?? SyncOptions()
+        let result = CompareDirectories.compare(left: left.model.rows, right: right.model.rows, options: options)
+        let l = left.model.replaceSelection(with: result.left)
+        let r = right.model.replaceSelection(with: result.right)
+        guard l + r > 0 else { return Announcement.postImmediately("The folders seem to be equal") }
+        Announcement.postImmediately("Selected \(itemCount(l)) on the left, \(itemCount(r)) on the right")
     }
 }
 

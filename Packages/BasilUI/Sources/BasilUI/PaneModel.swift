@@ -259,6 +259,16 @@ final class PaneModel {
         previousSelection = Set(selected.map(\.name))
     }
 
+    /// Compare Directories: the selection becomes exactly these visible items (the earlier one
+    /// can be restored with Num/). Returns how many are selected.
+    @discardableResult
+    func replaceSelection(with paths: Set<VFSPath>) -> Int {
+        rememberSelection()
+        selected = Set(rows.map(\.path)).intersection(paths)
+        onEvent?(.selectionChanged)
+        return selected.count
+    }
+
     /// Num+ / Num-: selects or deselects the visible items whose names match `filter`
     /// (files only unless `includeFolders`). Returns how many items changed.
     @discardableResult

@@ -7,6 +7,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 ## Unreleased
 
 - The Files menu is next to the Basil menu again (Basil, Files, Edit, ...). The Start menu had pushed itself to the front.
+- Compare Directories (Shift+F2, Mark menu), like Total Commander's: selects, in both panes, the files and folders the other pane lacks and the newer of two files with the same name, and says how many. Restore Selection (Num/) brings back the earlier selection.
+- Compare by Content works on two folders too: it opens Synchronize Directories for them and compares at once.
 - Synchronize Directories shows its list in real columns with headers: Name, Left size, Left date, Action, Right size and Right date. VoiceOver still reads each row as one sentence.
 - A Start menu like Total Commander's, in the menu bar after Show. Make your own entries in Settings, Start Menu: shell commands (shown in the output window, run in a terminal, or in the background with only the result spoken), opening items with an app, going to a folder in either pane or a new tab, or any of Basil's commands. Entries can sit in submenus, between separators, and have their own keys. Commands take Total Commander's placeholders (%P, %N, %S, %T, %L and more), quoted for the shell automatically, %[Question] asks for a value when the entry runs, and an entry can show its command for changes before it runs. Add Example offers ready-made entries to start from, and Try It runs an entry from Settings.
 - Count Files (Cmd+Shift+N, Files menu) says how many files and folders the selected folders hold, all the way down, or the current folder when no folder is selected. Hidden files are counted only when the pane shows them.
