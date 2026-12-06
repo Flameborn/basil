@@ -2284,16 +2284,18 @@ extension XCTestCase {
         let frame = element.frame, type = element.elementType, identifier = element.identifier
         if !root.frame.contains(frame) { return true }
         // Partly scrolled out of a scroll view (a long form): the audit samples the clipped pixels.
+        func holds(_ s: any XCUIElementSnapshot) -> Bool {
+            if s.elementType == type, s.frame == frame, s.identifier == identifier { return true }
+            return s.children.contains(where: holds)
+        }
         func clipped(_ s: any XCUIElementSnapshot) -> Bool {
             if s.elementType == .scrollView, s.frame.intersects(frame), !s.frame.contains(frame) { return true }
+            // Scrolled out of its list altogether (rows below the visible ones).
+            if s.elementType == .scrollView, !s.frame.intersects(frame), s.children.contains(where: holds) { return true }
             return s.children.contains(where: clipped)
         }
         if clipped(root) { return true }
-        func contains(_ s: any XCUIElementSnapshot) -> Bool {
-            if s.elementType == type, s.frame == frame, s.identifier == identifier { return true }
-            return s.children.contains(where: contains)
-        }
-        return !contains(root)
+        return !holds(root)
     }
 }
 

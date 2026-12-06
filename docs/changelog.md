@@ -7,6 +7,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 ## Unreleased
 
 - The Files menu is next to the Basil menu again (Basil, Files, Edit, ...). The Start menu had pushed itself to the front.
+- The menus can be changed in Settings, Menus, like Total Commander's Extended Menus: every menu of the menu bar except Start (which has its own section) and the pane's context menu. Move items, put them into or out of submenus, rename items and submenus, remove them, and add any command (also plugin commands and Start menu entries) or a separator. Reset one menu or all of them, and export or import your menus as a .basilmenu file. New commands of later versions and plugins still appear in changed menus.
 - Compare Directories (Shift+F2, Mark menu), like Total Commander's: selects, in both panes, the files and folders the other pane lacks and the newer of two files with the same name, and says how many. Restore Selection (Num/) brings back the earlier selection.
 - Compare by Content works on two folders too: it opens Synchronize Directories for them and compares at once.
 - Synchronize Directories shows its list in real columns with headers: Name, Left size, Left date, Action, Right size and Right date. VoiceOver still reads each row as one sentence.

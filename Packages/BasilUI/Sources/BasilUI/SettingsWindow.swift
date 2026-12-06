@@ -8,7 +8,7 @@ import SwiftUI
 
 /// The sections of Settings, in the sidebar's order.
 public enum SettingsTab: String, Hashable, Sendable, CaseIterable {
-    case general, views, display, navigation, search, bookmarks, startMenu, copying, editing, sounds, keys, plugins, themes
+    case general, views, display, navigation, search, bookmarks, startMenu, menus, copying, editing, sounds, keys, plugins, themes
 
     var title: String {
         switch self {
@@ -19,6 +19,7 @@ public enum SettingsTab: String, Hashable, Sendable, CaseIterable {
         case .search: "Search"
         case .bookmarks: "Bookmarks"
         case .startMenu: "Start Menu"
+        case .menus: "Menus"
         case .copying: "Copying"
         case .editing: "Editor and Terminal"
         case .sounds: "Sounds and Speech"
@@ -332,7 +333,7 @@ struct SettingsView: View {
     static func sections(keys: KeysModel?) -> [SettingsTab] {
         SettingsTab.allCases.filter { tab in
             switch tab {
-            case .keys, .startMenu: keys != nil
+            case .keys, .startMenu, .menus: keys != nil
             case .plugins: SettingsWindowController.plugins != nil
             case .search: SettingsWindowController.searchIndex != nil
             default: true
@@ -360,6 +361,7 @@ struct SettingsView: View {
             }
         case .bookmarks: BookmarkSettings(store: store)
         case .startMenu: if let keys { StartMenuSettings(store: store, keys: keys) }
+        case .menus: if let keys { MenuSettings(store: store, keys: keys) }
         case .copying: CopySettings(store: store)
         case .editing: EditorSettings(store: store)
         case .sounds: FeedbackSettingsView(store: store)
