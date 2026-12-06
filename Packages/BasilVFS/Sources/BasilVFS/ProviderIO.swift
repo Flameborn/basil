@@ -119,6 +119,10 @@ public protocol WritableProvider: FileSystemProvider {
     func clone(_ from: VFSPath, to: VFSPath) async throws
     /// Removes a file, symlink or empty directory.
     func remove(_ path: VFSPath) async throws
+    /// `remove` when the caller already knows from a listing whether the item is a folder, so
+    /// the provider can skip looking it up (one request less per file on a network volume).
+    /// The default calls `remove`.
+    func remove(_ path: VFSPath, isDirectory: Bool) async throws
     func makeDirectory(_ path: VFSPath) async throws
     /// Flushes an existing file to permanent storage (used after a clone).
     func synchronize(_ path: VFSPath) async throws
@@ -168,6 +172,7 @@ extension WritableProvider {
     public var destinationCaveats: [String] { [] }
     public func createFileInPlace(_ path: VFSPath, replacing: Bool) async throws -> (any WritableFile)? { nil }
     public var removesFolderTrees: Bool { false }
+    public func remove(_ path: VFSPath, isDirectory: Bool) async throws { try await remove(path) }
     public func createHardLink(_ path: VFSPath, to existing: VFSPath) async throws {
         throw VFSError.unsupported("hard links")
     }

@@ -274,6 +274,11 @@ public final class SMBProvider: ConnectedProvider, WritableProvider, LocalBacked
         try await onLocal(path) { try await local.remove($0.local) }
     }
 
+    public func remove(_ path: VFSPath, isDirectory: Bool) async throws {
+        guard path.components.count > 1 else { throw VFSError.failed("Shares cannot be removed from Basil") }
+        try await onLocal(path) { try await local.remove($0.local, isDirectory: isDirectory) }
+    }
+
     public func makeDirectory(_ path: VFSPath) async throws {
         try refuseShareLevel(path, "Folders")
         try await onLocal(path) { try await local.makeDirectory($0.local) }

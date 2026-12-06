@@ -602,9 +602,25 @@ public struct DeleteOperation: QueueOperation {
         let errors = ItemErrorPolicy(context: context, action: toTrash ? "move to the Trash" : "delete")
         var done = 0
         var forAdministrator: [VFSPath] = []
-        for (index, path) in paths.enumerated() {
+        // Permanent deletes list everything first, so the progress has a total.
+        let parents = Set(paths.map { $0.parent })
+        let progress = toTrash ? nil : DeleteProgress(context: context, base: parents.count == 1 ? parents.first! : nil)
+        var trees: [VFSPath: DeleteNode] = [:]
+        if let progress {
+            for path in paths {
+                do {
+                    trees[path] = try await listTree(path, errors, context, progress: progress)
+                } catch is NeedsAdministrator {
+                    forAdministrator.append(path)
+                }
+            }
+            progress.startDeleting()
+        }
+        for (index, path) in paths.enumerated() where !forAdministrator.contains(path) {
             try await context.checkpoint()
-            context.progress(Double(index) / Double(paths.count), "\(index + 1) of \(paths.count), \(path.name)")
+            if toTrash {
+                context.progress(Double(index) / Double(paths.count), "\(index + 1) of \(paths.count), \(path.name)")
+            }
             let removed: Bool
             do {
                 if toTrash {
@@ -615,8 +631,10 @@ public struct DeleteOperation: QueueOperation {
                             throw NeedsAdministrator()
                         }
                     }
+                } else if let tree = trees[path] {
+                    removed = try await remove(tree, errors, context, progress: progress)
                 } else {
-                    removed = try await removeTree(path, errors, context)
+                    removed = false
                 }
             } catch is NeedsAdministrator {
                 forAdministrator.append(path)
@@ -749,36 +767,225 @@ public struct DeleteOperation: QueueOperation {
 
     /// Deletes a file or a folder with everything in it. False when something was skipped
     /// after an error (the folders above it are then kept too). A permission error throws
-    /// `NeedsAdministrator` when the administrator step can take the whole item.
-    func removeTree(_ path: VFSPath, _ errors: ItemErrorPolicy, _ context: OperationContext) async throws -> Bool {
+    /// `NeedsAdministrator` when the administrator step can take the whole item. With
+    /// `progress` the tree is listed first, so the total is known, and every removal is counted.
+    func removeTree(_ path: VFSPath, _ errors: ItemErrorPolicy, _ context: OperationContext,
+                    progress: DeleteProgress? = nil) async throws -> Bool {
+        guard let node = try await listTree(path, errors, context, progress: progress) else { return false }
+        progress?.startDeleting()
+        return try await remove(node, errors, context, progress: progress)
+    }
+
+    /// A folder tree listed before it is deleted.
+    struct DeleteNode: Sendable {
+        let path: VFSPath
+        let isDirectory: Bool
+        /// The provider takes the whole item in one `remove` (`removesFolderTrees`).
+        var whole = false
+        /// False when the folder could not be listed and was skipped: it and the folders above it stay.
+        var listed = true
+        var children: [DeleteNode] = []
+
+        var count: Int { 1 + children.reduce(0) { $0 + $1.count } }
+    }
+
+    /// Lists `path` and everything below it. Nil when the top item itself was skipped.
+    func listTree(_ path: VFSPath, _ errors: ItemErrorPolicy, _ context: OperationContext,
+                  progress: DeleteProgress?) async throws -> DeleteNode? {
         try await context.checkpoint()
         let provider = try registry.writableProvider(for: path.location)
         if provider.removesFolderTrees {
-            return try await errors.run(path) { try await provider.remove(path) }
+            progress?.counted(1, in: path)
+            return DeleteNode(path: path, isDirectory: false, whole: true)
         }
-        var children: [FileItem] = []
+        var isDirectory = false
         guard try await errors.run(path, {
-            children = []
             do {
-                guard try await provider.fingerprint(of: path).kind == .directory else { return }
-                for try await batch in provider.list(path) { children += batch }
+                isDirectory = try await provider.fingerprint(of: path).kind == .directory
             } catch where needsAdministrator(error, path) {
                 throw NeedsAdministrator()
             }
-        }) else { return false }
-        var complete = true
-        for child in children {
-            if try await !removeTree(child.path, errors, context) { complete = false }
+        }) else { return nil }
+        var node = DeleteNode(path: path, isDirectory: isDirectory)
+        progress?.counted(1, in: path)
+        if isDirectory { try await listChildren(of: &node, provider, errors, context, progress: progress) }
+        return node
+    }
+
+    private func listChildren(of node: inout DeleteNode, _ provider: any WritableProvider, _ errors: ItemErrorPolicy,
+                              _ context: OperationContext, progress: DeleteProgress?) async throws {
+        try await context.checkpoint()
+        var items: [FileItem] = []
+        let path = node.path
+        let listed = try await errors.run(path) {
+            items = []
+            do {
+                for try await batch in provider.list(path) {
+                    items += batch
+                    progress?.counted(batch.count, in: path)
+                }
+            } catch where needsAdministrator(error, path) {
+                throw NeedsAdministrator()
+            }
+        }
+        guard listed else {
+            node.listed = false
+            return
+        }
+        // Only real folders are entered: links (also to folders) are removed as they are.
+        node.children = items.map { DeleteNode(path: $0.path, isDirectory: $0.kind == .directory) }
+        for index in node.children.indices where node.children[index].isDirectory {
+            try await listChildren(of: &node.children[index], provider, errors, context, progress: progress)
+        }
+    }
+
+    /// How many files of one folder are removed at the same time. Network volumes answer each
+    /// removal separately (an SMB share took 9 ms a file alone, 6 ms with four or more at once);
+    /// local disks do not mind.
+    static let parallelRemovals = 8
+
+    /// Removes a listed tree: the files of each folder several at a time, then its subfolders,
+    /// then the folder itself.
+    func remove(_ node: DeleteNode, _ errors: ItemErrorPolicy, _ context: OperationContext,
+                progress: DeleteProgress?) async throws -> Bool {
+        try await context.checkpoint()
+        let provider = try registry.writableProvider(for: node.path.location)
+        if !node.isDirectory || node.whole {
+            let ok = try await removeOne(node, provider, errors)
+            if ok { progress?.removed(1, in: node.path.parent ?? node.path) }
+            return ok
+        }
+        guard node.listed else { return false }
+        var complete = try await removeFiles(node.children.filter { !$0.isDirectory }, in: node.path, provider,
+                                             errors, context, progress: progress)
+        for folder in node.children where folder.isDirectory {
+            if try await !remove(folder, errors, context, progress: progress) { complete = false }
         }
         guard complete else { return false }
-        return try await errors.run(path) {
+        let ok = try await removeOne(node, provider, errors)
+        if ok { progress?.removed(1, in: node.path) }
+        return ok
+    }
+
+    /// One removal with the usual Retry / Skip questions.
+    private func removeOne(_ node: DeleteNode, _ provider: any WritableProvider, _ errors: ItemErrorPolicy) async throws -> Bool {
+        try await errors.run(node.path) {
             do {
-                try await provider.remove(path)
-            } catch where needsAdministrator(error, path) {
+                if node.whole { try await provider.remove(node.path) } else {
+                    try await provider.remove(node.path, isDirectory: node.isDirectory)
+                }
+            } catch where needsAdministrator(error, node.path) {
                 throw NeedsAdministrator()
             }
         }
     }
+
+    /// Removes files at the same time, `parallelRemovals` at most. Failures are asked about one
+    /// after another once the others are done, so questions never overlap.
+    private func removeFiles(_ files: [DeleteNode], in folder: VFSPath, _ provider: any WritableProvider,
+                             _ errors: ItemErrorPolicy, _ context: OperationContext,
+                             progress: DeleteProgress?) async throws -> Bool {
+        guard !files.isEmpty else { return true }
+        var failed: [Int: any Error] = [:]
+        try await withThrowingTaskGroup(of: (Int, (any Error)?).self) { group in
+            var running = 0
+            func settle(_ result: (Int, (any Error)?)) {
+                running -= 1
+                if let error = result.1 { failed[result.0] = error } else { progress?.removed(1, in: folder) }
+            }
+            for (index, file) in files.enumerated() {
+                if running >= Self.parallelRemovals, let result = try await group.next() { settle(result) }
+                try await context.checkpoint()
+                group.addTask {
+                    do {
+                        try await provider.remove(file.path, isDirectory: false)
+                        return (index, nil)
+                    } catch {
+                        return (index, error)
+                    }
+                }
+                running += 1
+            }
+            while let result = try await group.next() { settle(result) }
+        }
+        var complete = true
+        for index in failed.keys.sorted() {
+            let file = files[index], error = failed[index]!
+            if error is CancellationError || context.isCancelled { throw CancellationError() }
+            if needsAdministrator(error, file.path) { throw NeedsAdministrator() }
+            switch try await errors.handle(error, at: file.path) {
+            case .skip:
+                complete = false
+            case .retry:
+                context.log("Retrying \(file.path.path)")
+                if try await removeOne(file, provider, errors) {
+                    progress?.removed(1, in: folder)
+                } else {
+                    complete = false
+                }
+            }
+        }
+        return complete
+    }
+}
+
+/// What a permanent delete tells the queue: while listing "Counting: 1,200 items so far, in
+/// Kontakt/Plugins", then "Deleted 300 of 29,814 items, about 3 minutes left, in Kontakt/Plugins"
+/// with the share of items removed as the progress.
+final class DeleteProgress: Sendable {
+    private struct State {
+        var counted = 0
+        var removed = 0
+        var deleting = false
+        /// Active seconds and items removed when deleting started, for the time left.
+        var startSeconds = 0.0
+    }
+
+    private let state = Mutex(State())
+    private let context: OperationContext
+    /// Folders are named from here on (the folder holding the items being deleted).
+    private let base: String
+
+    init(context: OperationContext, base: VFSPath?) {
+        self.context = context
+        if let base { self.base = base.path.hasSuffix("/") ? base.path : base.path + "/" } else { self.base = "" }
+    }
+
+    func counted(_ n: Int, in folder: VFSPath) {
+        let total = state.withLock { s in s.counted += n; return s.counted }
+        context.progress(nil, "Counting: \(Self.number(total)) \(total == 1 ? "item" : "items") so far\(place(folder))")
+    }
+
+    func startDeleting() {
+        let seconds = context.activeSeconds
+        state.withLock { s in
+            guard !s.deleting else { return }
+            s.deleting = true
+            s.startSeconds = seconds
+        }
+    }
+
+    func removed(_ n: Int, in folder: VFSPath) {
+        let seconds = context.activeSeconds
+        let (removed, total, start) = state.withLock { s in
+            s.removed += n
+            return (s.removed, max(s.counted, s.removed), s.startSeconds)
+        }
+        var text = "Deleted \(Self.number(removed)) of \(Self.number(total)) items"
+        let elapsed = seconds - start
+        if elapsed >= 3, removed >= 20, removed < total {
+            text += ", " + TransferEstimator.describe(secondsLeft: Double(total - removed) * elapsed / Double(removed)).lowercased()
+        }
+        context.progress(Double(removed) / Double(total), text + place(folder))
+    }
+
+    private func place(_ folder: VFSPath) -> String {
+        let path = folder.path
+        let shown = !base.isEmpty && path.hasPrefix(base) ? String(path.dropFirst(base.count)) : path
+        return shown.isEmpty ? "" : ", in \(shown)"
+    }
+
+    static func number(_ n: Int) -> String { n.formatted() }
 }
 
 /// F7: creates one folder.

@@ -158,6 +158,21 @@ extension LocalProvider: WritableProvider {
         }
     }
 
+    /// unlink or rmdir straight away, without the lstat `remove` makes: on smbfs each call is a
+    /// round trip to the server. When the item turned out to be of the other kind, `remove` decides.
+    public func remove(_ path: VFSPath, isDirectory: Bool) async throws {
+        try await LocalIO.run {
+            if (isDirectory ? rmdir(path.path) : unlink(path.path)) == 0 { return }
+            let code = errno
+            // unlink of a folder gives EPERM, rmdir of a file ENOTDIR.
+            guard code == EPERM || code == ENOTDIR || code == EISDIR else { throw Self.writeError(code, path) }
+            var st = Darwin.stat()
+            guard lstat(path.path, &st) == 0 else { throw Self.posixError(errno, path) }
+            let r = (st.st_mode & S_IFMT) == S_IFDIR ? rmdir(path.path) : unlink(path.path)
+            guard r == 0 else { throw Self.writeError(errno, path) }
+        }
+    }
+
     /// False on volumes that are not local (smbfs, nfs, afpfs, webdav mounts): they have no
     /// Trash, so moving there would fail. The nearest existing folder decides for a path that is gone.
     public func canTrash(_ path: VFSPath) -> Bool {

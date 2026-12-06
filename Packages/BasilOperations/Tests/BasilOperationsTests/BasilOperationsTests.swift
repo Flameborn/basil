@@ -458,6 +458,42 @@ func waitUntil(_ timeout: Duration = .seconds(5), _ condition: () -> Bool) async
         if case .failed = failed.state {} else { Issue.record("expected failed, got \(failed.state)") }
     }
 
+    /// A permanent delete lists the tree first (reported as counting), removes the files of a
+    /// folder several at a time and asks about failures one after another.
+    @Test func deleteCountsFirstThenRemovesFilesInParallel() async throws {
+        let box = try Sandbox()
+        for folder in ["a", "a/b", "a/b/c", "keep"] { try box.mkdir(folder) }
+        for i in 0..<40 {
+            try box.write("a/f\(i)", Data())
+            try box.write("a/b/c/g\(i)", Data())
+            try box.write("keep/k\(i)", Data())
+        }
+        try FileManager.default.createSymbolicLink(atPath: box.path("a/link").path, withDestinationPath: box.path("keep").path)
+        chmod(box.path("keep"), 0o555)
+        defer { chmod(box.path("keep"), 0o755) }
+        let queue = FileOperationQueue()
+        var details: [String] = []
+        var fractions: [Double] = []
+        queue.onProgress = { item in
+            details.append(item.detail)
+            if let f = item.fraction { fractions.append(f) }
+        }
+        var failures: [VFSPath] = []
+        queue.promptHandler = { _, prompt in
+            if case .itemFailed(let f) = prompt { failures.append(f.path) }
+            return .itemFailed(.skipAll)
+        }
+        let item = await run(queue, DeleteOperation(paths: [box.path("a"), box.path("keep")], toTrash: false, registry: registry))
+        #expect(item.state == .finished)
+        #expect(details.first == "Counting: 1 item so far, in a")
+        #expect(fractions == fractions.sorted())
+        // The link went, not the folder it points to; keep's files could not be removed.
+        #expect(try box.names() == ["keep"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: box.path("keep").path).count == 40)
+        #expect(failures.count == 1)
+        #expect(item.itemsDone == 1 && item.itemsTotal == 2)
+    }
+
     @Test func deleteSkipsWhatCannotBeRemoved() async throws {
         let box = try Sandbox()
         try box.mkdir("locked/inner")
