@@ -1087,6 +1087,13 @@ struct FeedbackSettingsView: View {
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryTextColor)
             Form {
+                Section("Progress") {
+                    Toggle(isOn: $store.settings.progressSounds) { ControlLabel("Progress sounds") }
+                        .accessibilityLabel("Progress sounds")
+                    Text("A soft sound on every percent of the running operation, higher as it gets closer to the end.")
+                        .font(.callout)
+                        .foregroundStyle(Theme.secondaryTextColor)
+                }
                 ForEach(QueueOutcome.allCases, id: \.self) { outcome in
                     Section(outcome.title) { editor(outcome) }
                 }

@@ -1287,6 +1287,10 @@ final class PaneUITests: XCTestCase {
         tab.click()
         let speak = settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Finished: speak'")).firstMatch
         XCTAssertTrue(speak.waitForExistence(timeout: 2), settings.debugDescription)
+        // Progress sounds: one switch, on at first.
+        let progressSounds = settings.switches["Progress sounds"]
+        XCTAssertTrue(progressSounds.exists, settings.debugDescription)
+        XCTAssertEqual(progressSounds.value as? Int, 1)
         try audit(app) { issue in
             if issue.auditType == .action, let element = issue.element,
                element.elementType == .popUpButton || !element.isEnabled {

@@ -76,6 +76,9 @@ public struct BasilSettings: Codable, Equatable, Sendable {
     public var gitPushAfterCommit = false
     /// The progress window (like Total Commander's) for running operations; on by default.
     public var showProgressWindow = true
+    /// Progress sounds (Sounds and Speech): a soft rising sound on every percent of the running
+    /// operation, like NVDA's audio progress bars; on by default (user, 2026-12-06).
+    public var progressSounds = true
     /// "Solid archive" (7z) in the pack dialog, remembered (on at first, like 7-Zip).
     public var packSolid = true
     /// "Encrypt file names" (7z, with a password) in the pack dialog, remembered (off at first).
@@ -161,6 +164,7 @@ public struct BasilSettings: Codable, Equatable, Sendable {
         viewerZoom = try c.decodeIfPresent(Double.self, forKey: .viewerZoom) ?? d.viewerZoom
         gitPushAfterCommit = try c.decodeIfPresent(Bool.self, forKey: .gitPushAfterCommit) ?? d.gitPushAfterCommit
         showProgressWindow = try c.decodeIfPresent(Bool.self, forKey: .showProgressWindow) ?? d.showProgressWindow
+        progressSounds = try c.decodeIfPresent(Bool.self, forKey: .progressSounds) ?? d.progressSounds
         packSolid = try c.decodeIfPresent(Bool.self, forKey: .packSolid) ?? d.packSolid
         packEncryptNames = try c.decodeIfPresent(Bool.self, forKey: .packEncryptNames) ?? d.packEncryptNames
         checksumAlgorithm = try c.decodeIfPresent(String.self, forKey: .checksumAlgorithm) ?? d.checksumAlgorithm

@@ -27,6 +27,8 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
     private var queueWindow: QueueWindowController?
     /// Total Commander's progress dialog for the running item (`ProgressWindow.swift`).
     let progressWindow: ProgressWindowController
+    /// Progress sounds for the running queue item (Settings > Sounds and Speech).
+    let progressSounds = ProgressSoundPlayer()
     let quickLook = QuickLookController()
     /// Basil's viewer for files a previewer claims (`ViewerWindow.swift`), made when first used.
     var viewer: ViewerWindowController?
@@ -250,6 +252,10 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
         progressWindow.sizeFormat = { [weak self] in self?.settings.settings.size ?? SizeFormat() }
         progressWindow.placeName = { [weak self] in self?.placeName(of: $0) ?? $0.path }
         queue.onItemStarted = { [weak self] item in self?.progressWindow.itemStarted(item) }
+        queue.onProgress = { [weak self] item in
+            guard let self, settings.settings.progressSounds else { return }
+            progressSounds.progress(of: item.id, fraction: item.fraction)
+        }
         queue.onItemStopped = { [weak self] item in
             self?.progressWindow.itemStopped(item)
             self?.rereadRemotePanes()

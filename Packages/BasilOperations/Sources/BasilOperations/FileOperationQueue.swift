@@ -221,6 +221,8 @@ public final class FileOperationQueue {
     @ObservationIgnored public var onItemStarted: ((QueueItem) -> Void)?
     /// Called when the running item has finished, failed or been cancelled.
     @ObservationIgnored public var onItemStopped: ((QueueItem) -> Void)?
+    /// Called on each progress report of the running item (about 10 a second at most).
+    @ObservationIgnored public var onProgress: ((QueueItem) -> Void)?
     /// Shows a prompt to the user and returns the answer. Without a handler, conflicts are
     /// skipped, a changing source is skipped and a failed item fails the operation.
     @ObservationIgnored public var promptHandler: ((QueueItem, QueuePrompt) async -> QueuePromptAnswer)?
@@ -424,6 +426,7 @@ public final class FileOperationQueue {
         case .progress(let fraction, let detail):
             item.fraction = fraction
             item.detail = detail
+            onProgress?(item)
         case .log(let message):
             item.log.append(message)
         case .items(let done, let total):
