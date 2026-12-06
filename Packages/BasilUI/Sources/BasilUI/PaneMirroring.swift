@@ -2,10 +2,22 @@ import AppKit
 import BasilCore
 import BasilVFS
 
-/// Total Commander's pane exchange commands, Mac keys: Swap Panes (TC Ctrl+U, Cmd+U), Same Folder
+/// Total Commander's pane exchange commands, Mac keys: Swap Folders (TC Ctrl+U, Cmd+U), Swap Panes
+/// with Tabs (TC Ctrl+Shift+U, no default key: Cmd+Shift+U is Go to Utilities), Same Folder
 /// in Other Pane (TC Target = Source, Option+Return) and Open in Left / Right Pane (TC
 /// Ctrl+Left / Ctrl+Right, Cmd+Option+Left / Right; Ctrl+arrows switch Spaces on the Mac).
 extension MainWindowController {
+    /// Swaps only the active tabs' folders and cursors (TC's Ctrl+U): each pane keeps its own view,
+    /// sort order and view options, so one pane's view can be applied to the other's folder.
+    /// A locked tab takes the other folder too. The keyboard stays on the same side.
+    func swapFolders() {
+        let (leftFolder, leftCursor) = (left.model.directory, left.cursorPath)
+        let (rightFolder, rightCursor) = (right.model.directory, right.cursorPath)
+        left.model.load(rightFolder, cursor: rightCursor)
+        right.model.load(leftFolder, cursor: leftCursor)
+        announce("Swapped folders")
+    }
+
     /// Swaps everything the panes show: their tabs, folders, cursors, views and sort orders.
     /// The keyboard stays on the same side.
     func swapPanes() {

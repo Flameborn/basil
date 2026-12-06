@@ -42,7 +42,7 @@ enum BuiltinMenus {
                 + c("git.pull", "git.push", "git.fetch")),
             .separator,
         ] + c("tools.commandPalette", "tools.findFiles", "tools.diskUsage", "tools.sync") + [.separator]
-            + c("pane.switch", "pane.swap", "pane.sameFolder", "pane.openInLeft", "pane.openInRight") + [.separator]
+            + c("pane.switch", "pane.swapFolders", "pane.swap", "pane.sameFolder", "pane.openInLeft", "pane.openInRight") + [.separator]
             + c("pane.focusPath", "pane.quickFilter", "pane.reload", "tools.terminal", "tools.finder", "queue.show")
             + [.separator] + c("file.copyLink", "file.copyPath", "file.copyName", "pane.contextMenu"))
 

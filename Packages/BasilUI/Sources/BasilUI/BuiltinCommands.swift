@@ -71,7 +71,10 @@ enum BuiltinCommands {
             C(id: "view.branch", title: "Branch View", defaultKeys: [K(.character("b"), .command)],
               isChecked: { _ in w.map { $0.isBranchView($0.activePane) } ?? false }) { _ in w?.toggleBranchView() },
             // TC's Ctrl+U, Target = Source and Ctrl+Left/Right (PaneMirroring.swift).
-            C(id: "pane.swap", title: "Swap Panes", defaultKeys: [K(.character("u"), .command)]) { _ in w?.swapPanes() },
+            C(id: "pane.swapFolders", title: "Swap Folders", defaultKeys: [K(.character("u"), .command)]) { _ in
+                w?.swapFolders()
+            },
+            C(id: "pane.swap", title: "Swap Panes with Tabs") { _ in w?.swapPanes() },
             C(id: "pane.sameFolder", title: "Same Folder in Other Pane", defaultKeys: [K(.enter, .option)]) { _ in
                 w?.showSameFolderInOtherPane()
             },
