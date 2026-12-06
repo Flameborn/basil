@@ -1,0 +1,52 @@
+import AppKit
+import BasilCore
+import BasilVFS
+
+/// Total Commander's pane exchange commands, Mac keys: Swap Panes (TC Ctrl+U, Cmd+U), Same Folder
+/// in Other Pane (TC Target = Source, Option+Return) and Open in Left / Right Pane (TC
+/// Ctrl+Left / Ctrl+Right, Cmd+Option+Left / Right; Ctrl+arrows switch Spaces on the Mac).
+extension MainWindowController {
+    /// Swaps everything the panes show: their tabs, folders, cursors, views and sort orders.
+    /// The keyboard stays on the same side.
+    func swapPanes() {
+        left.saveActiveTab()
+        right.saveActiveTab()
+        let (leftTabs, leftIndex) = (left.tabs, left.activeTabIndex)
+        left.replaceTabs(right.tabs, active: right.activeTabIndex)
+        right.replaceTabs(leftTabs, active: leftIndex)
+        announce("Swapped panes")
+    }
+
+    /// The other pane shows this pane's folder, with the cursor on the same item.
+    func showSameFolderInOtherPane() {
+        let pane = activePane
+        otherPane.navigate(to: pane.model.directory, cursor: pane.cursorPath)
+        announce("\(pane.model.directory.displayName), other pane")
+    }
+
+    /// The cursor folder (or, on a file, the current folder) in the left or right pane.
+    func openInPane(_ side: PaneSide) {
+        let pane = activePane
+        let target = side == .left ? left : right
+        if let item = pane.cursorItem, item.isDirectoryLike {
+            target.navigate(to: item.path)
+            if target !== pane { announce("\(item.name), \(side == .left ? "left" : "right") pane") }
+        } else if target !== pane {
+            target.navigate(to: pane.model.directory, cursor: pane.cursorPath)
+            announce("\(pane.model.directory.displayName), \(side == .left ? "left" : "right") pane")
+        }
+    }
+}
+
+extension PaneViewController {
+    /// Writes the live state into the active tab.
+    func saveActiveTab() { tabsDirectoryChanged() }
+
+    /// Shows another set of tabs (Swap Panes), without announcing the tab.
+    func replaceTabs(_ new: [PaneTab], active: Int) {
+        guard !new.isEmpty else { return }
+        tabs = new
+        activeTabIndex = min(max(active, 0), new.count - 1)
+        switchToTab(activeTabIndex, saveCurrent: false, announce: false)
+    }
+}

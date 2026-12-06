@@ -231,7 +231,7 @@ extension PaneViewController {
         tabsChanged()
     }
 
-    func switchToTab(_ index: Int, saveCurrent: Bool = true) {
+    func switchToTab(_ index: Int, saveCurrent: Bool = true, announce: Bool = true) {
         guard tabs.indices.contains(index) else { return }
         if saveCurrent { tabs[activeTabIndex] = currentTabState() }
         activeTabIndex = index
@@ -239,6 +239,7 @@ extension PaneViewController {
         applyTabView(tab.viewID, sort: tab.sort, options: tab.options)
         model.load(tab.directory, cursor: tab.cursor)
         tabsChanged()
+        guard announce else { return }
         announceTab()
         view.window?.makeFirstResponder(tableView)
     }

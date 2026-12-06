@@ -68,6 +68,17 @@ enum BuiltinCommands {
             C(id: "volume.eject", title: "Eject Volume", defaultKeys: [K(.character("e"), [.command, .shift])]) { _ in
                 w?.ejectActiveVolume()
             },
+            // TC's Ctrl+U, Target = Source and Ctrl+Left/Right (PaneMirroring.swift).
+            C(id: "pane.swap", title: "Swap Panes", defaultKeys: [K(.character("u"), .command)]) { _ in w?.swapPanes() },
+            C(id: "pane.sameFolder", title: "Same Folder in Other Pane", defaultKeys: [K(.enter, .option)]) { _ in
+                w?.showSameFolderInOtherPane()
+            },
+            C(id: "pane.openInLeft", title: "Open in Left Pane", defaultKeys: [K(.left, [.command, .option])]) { _ in
+                w?.openInPane(.left)
+            },
+            C(id: "pane.openInRight", title: "Open in Right Pane", defaultKeys: [K(.right, [.command, .option])]) { _ in
+                w?.openInPane(.right)
+            },
             // Folder history per tab: TC's Alt+Left/Right and Alt+Down, and Finder's Cmd+[ and Cmd+] (US layouts).
             C(id: "go.back", title: "Back",
               defaultKeys: [K(.left, .option), K(.character("["), .command)]) { _ in pane()?.goInHistory(by: -1) },
