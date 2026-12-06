@@ -359,6 +359,33 @@ final class PaneUITests: XCTestCase {
         XCTAssertTrue(waitFor { !viewer.exists })
     }
 
+    /// Cmd+B (Branch View): every file of the folder and its subfolders in one list, nested ones
+    /// read with their subfolder; Cmd+B again, or Backspace, goes back to the folder.
+    func testBranchView() throws {
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
+        let window = app.windows.element(boundBy: 0)
+        let folderTitle = window.title
+        leftTable.typeKey("b", modifierFlags: .command)
+        let files = ["apple pie.txt", "notes.md", "pack.zip", "song.mp3", "track.flac"]
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).sorted() == files }, "\(names(in: leftTable))")
+        XCTAssertTrue(waitFor { window.title == "Branch view - Basil" }, window.title)
+        let row = leftTable.tableRows.allElementsBoundByIndex.first { $0.cells.firstMatch.label.hasPrefix("pack.zip") }
+        XCTAssertEqual(row?.cells.firstMatch.label, "pack.zip, in Alpha/Inner")
+        try audit(app) { issue in
+            print("AUDIT branch view: \(issue.auditType) \(issue.compactDescription) element=\(issue.element?.debugDescription.prefix(300) ?? "nil")")
+            return false
+        }
+        // The same key goes back.
+        leftTable.typeKey("b", modifierFlags: .command)
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 }, "\(names(in: leftTable))")
+        XCTAssertTrue(waitFor { window.title == folderTitle }, window.title)
+        // So does Backspace.
+        leftTable.typeKey("b", modifierFlags: .command)
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).sorted() == files }, "\(names(in: leftTable))")
+        leftTable.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 }, "\(names(in: leftTable))")
+    }
+
     func testCalculateFolderSize() {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
         XCTAssertEqual(cellLabels(leftTable.tableRows.element(boundBy: 0)).prefix(2), ["Alpha", "dir"])
