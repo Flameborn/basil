@@ -86,6 +86,8 @@ public struct BasilSettings: Codable, Equatable, Sendable {
     /// (off at first), and a symbolic link that stores a relative path (off: absolute, like TC).
     public var linkHard = false
     public var linkRelative = false
+    /// The text and hex viewer (Shift+F3) wraps long lines in Text mode (on at first, like TC).
+    public var listerWrap = true
     /// Unpack dialog (Option+F9), remembered: extract into a folder named after the archive when
     /// it has several items at the top (on at first), the file mask, "Unpack folder paths" (on),
     /// and how "Delete archive after unpacking" deletes (the Trash at first). The delete box
@@ -164,6 +166,7 @@ public struct BasilSettings: Codable, Equatable, Sendable {
         checksumAlgorithm = try c.decodeIfPresent(String.self, forKey: .checksumAlgorithm) ?? d.checksumAlgorithm
         linkHard = try c.decodeIfPresent(Bool.self, forKey: .linkHard) ?? d.linkHard
         linkRelative = try c.decodeIfPresent(Bool.self, forKey: .linkRelative) ?? d.linkRelative
+        listerWrap = try c.decodeIfPresent(Bool.self, forKey: .listerWrap) ?? d.listerWrap
         unpackOwnFolder = try c.decodeIfPresent(Bool.self, forKey: .unpackOwnFolder) ?? d.unpackOwnFolder
         unpackMask = try c.decodeIfPresent(String.self, forKey: .unpackMask) ?? d.unpackMask
         unpackPaths = try c.decodeIfPresent(Bool.self, forKey: .unpackPaths) ?? d.unpackPaths

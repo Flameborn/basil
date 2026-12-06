@@ -255,6 +255,8 @@ enum BuiltinCommands {
                 if !w.quickLook.isOpen, w.openViewerIfClaimed() { return }
                 w.quickLook.toggle(for: w.activePane)
             },
+            // TC's Lister for any file: Text, Binary and Hex modes (F3 keeps the viewer and Quick Look).
+            C(id: "file.viewText", title: "View as Text or Hex", defaultKeys: [K(.function(3), .shift)]) { _ in w?.viewAsTextOrHex() },
             C(id: "file.edit", title: "Edit", defaultKeys: [K(.function(4))]) { _ in w?.editCursorItem() },
             C(id: "tools.terminal", title: "Open Terminal Here", defaultKeys: [K(.character("t"), [.command, .shift])]) { _ in
                 w?.openTerminal()
