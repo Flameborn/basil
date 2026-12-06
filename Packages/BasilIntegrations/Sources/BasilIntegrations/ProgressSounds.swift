@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 
 /// The "Sparkle" progress sound (user's choice, 2026-12-06): NVDA's audio progress bars made
-/// gentle. A tiny glassy tone with a touch of airy noise, 70 ms, pitched from 1200 Hz at 0 percent
+/// gentle. A tiny glassy tone with a touch of airy noise, 70 ms, pitched from 600 Hz at 0 percent
 /// up two octaves at 100 percent (NVDA goes from 110 Hz up four octaves with a plain beep).
 public enum ProgressSparkle {
     public static let sampleRate = 44_100.0
@@ -10,7 +10,7 @@ public enum ProgressSparkle {
 
     /// The pitch of the tone at `percent` (0 to 100).
     public static func frequency(percent: Int) -> Double {
-        1200 * pow(2, Double(min(max(percent, 0), 100)) / 50)
+        600 * pow(2, Double(min(max(percent, 0), 100)) / 50)
     }
 
     /// Mono samples of the sound at `percent`. The noise is seeded by the percentage, so the
