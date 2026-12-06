@@ -181,6 +181,8 @@ enum BuiltinCommands {
             // Like WinDirStat and macOS Storage settings: what takes the space, for the active pane's folder.
             C(id: "tools.diskUsage", title: "Disk Usage...", defaultKeys: [K(.function(7), [.option, .shift])]) { _ in w?.diskUsage() },
             // Like TC, no default key (Settings > Keys can give it one).
+            C(id: "tools.commandPalette", title: "Command Palette...",
+              defaultKeys: [K(.character("p"), [.command, .shift])]) { _ in w?.showCommandPalette() },
             C(id: "tools.sync", title: "Synchronize Directories...") { _ in w?.synchronizeDirectories() },
             C(id: "queue.show", title: "Operation Queue", defaultKeys: [K(.character("j"), [.command, .shift])]) { _ in w?.toggleQueue() },
             // Finder's Show View Options: this tab's columns, sorting, hidden files, date and size format.

@@ -7,6 +7,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 ## Unreleased
 
 - The Files menu is next to the Basil menu again (Basil, Files, Edit, ...). The Start menu had pushed itself to the front.
+- Command Palette (Cmd+Shift+P, Commands menu): type part of any command's name, key or menu and press Return to run it. Plugin commands and Start menu entries are there too; the commands you ran last come first.
 - Folder history, like Total Commander's: Back (Option+Left) and Forward (Option+Right) go through the folders each tab has shown, with the cursor where it was, and Folder History (Option+Down) lists them. On US keyboards Cmd+[ and Cmd+] work too, like in Finder. Commands, Go To.
 - The menus can be changed in Settings, Menus, like Total Commander's Extended Menus: every menu of the menu bar except Start (which has its own section) and the pane's context menu. Move items, put them into or out of submenus, rename items and submenus, remove them, and add any command (also plugin commands and Start menu entries) or a separator. Reset one menu or all of them, and export or import your menus as a .basilmenu file. New commands of later versions and plugins still appear in changed menus.
 - Compare Directories (Shift+F2, Mark menu), like Total Commander's: selects, in both panes, the files and folders the other pane lacks and the newer of two files with the same name, and says how many. Restore Selection (Num/) brings back the earlier selection.
