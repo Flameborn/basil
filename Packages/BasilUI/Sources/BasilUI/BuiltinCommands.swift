@@ -68,6 +68,12 @@ enum BuiltinCommands {
             C(id: "volume.eject", title: "Eject Volume", defaultKeys: [K(.character("e"), [.command, .shift])]) { _ in
                 w?.ejectActiveVolume()
             },
+            // Folder history per tab: TC's Alt+Left/Right and Alt+Down, and Finder's Cmd+[ and Cmd+] (US layouts).
+            C(id: "go.back", title: "Back",
+              defaultKeys: [K(.left, .option), K(.character("["), .command)]) { _ in pane()?.goInHistory(by: -1) },
+            C(id: "go.forward", title: "Forward",
+              defaultKeys: [K(.right, .option), K(.character("]"), .command)]) { _ in pane()?.goInHistory(by: 1) },
+            C(id: "go.history", title: "Folder History...", defaultKeys: [K(.down, .option)]) { _ in pane()?.showHistoryMenu() },
             // Go (Finder's Go menu keys). Cmd+Shift+G asks for a path, with suggestions.
             C(id: "go.path", title: "Go to Folder or File",
               defaultKeys: [K(.character("g"), [.command, .shift])]) { _ in w?.goToPath() },

@@ -12,6 +12,8 @@ final class PaneModel {
         case selectionChanged
         case loadingChanged
         case failed(Error)
+        /// Sent before loading another folder, while the rows still show this one.
+        case leaving
     }
 
     let registry: ProviderRegistry
@@ -62,6 +64,7 @@ final class PaneModel {
             onEvent?(.failed(error))
             return
         }
+        if target != directory { onEvent?(.leaving) }
         generation += 1
         let gen = generation
         loadTask?.cancel()

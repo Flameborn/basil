@@ -34,6 +34,8 @@ final class PaneViewController: NSViewController {
     /// Folder tabs (`PaneTabs.swift`). The active tab's live state is in `model`.
     var tabs: [PaneTab] = []
     var activeTabIndex = 0
+    /// The history entry Back, Forward or Folder History is loading (`FolderHistory.swift`).
+    var pendingHistoryIndex: Int?
     lazy var tabBar = TabBar(side: side)
     /// False when start folders were forced (UI tests): tabs are then neither restored nor saved.
     var persistsTabs = true
@@ -827,10 +829,10 @@ final class PaneViewController: NSViewController {
     // MARK: Drive / bookmark menu
 
     /// Pops up `menu` under the cursor row (or at the top of the list when there is none).
-    func popUpMenuAtCursor(_ menu: NSMenu) {
+    func popUpMenuAtCursor(_ menu: NSMenu, positioning item: NSMenuItem? = nil) {
         let row = cursorRow ?? 0
         let rect = model.rows.isEmpty ? .zero : table.rect(ofRow: row)
-        menu.popUp(positioning: menu.items.first, at: NSPoint(x: rect.minX + 24, y: rect.maxY), in: table)
+        menu.popUp(positioning: item ?? menu.items.first, at: NSPoint(x: rect.minX + 24, y: rect.maxY), in: table)
     }
 
     func showLocationsMenu() {
@@ -1006,6 +1008,7 @@ final class PaneViewController: NSViewController {
                 sizeTask?.cancel()
                 cancelSpaceSizes()
                 rememberVolumeDirectory()
+                recordHistory()
                 tabsDirectoryChanged()
                 delegate?.paneDidChangeDirectory(self)
             }
@@ -1020,7 +1023,10 @@ final class PaneViewController: NSViewController {
             updateStatus()
         case .loadingChanged:
             updateStatus()
+        case .leaving:
+            rememberHistoryCursor()
         case .failed(let error):
+            pendingHistoryIndex = nil
             // Nothing shown yet (e.g. the restored start folder is gone or unreadable): fall back
             // to the nearest readable parent, then Home, and still report the error.
             if shownDirectory == nil, let fallback = Self.fallbackDirectory(for: model.directory) {

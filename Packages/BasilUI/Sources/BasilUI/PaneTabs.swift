@@ -15,6 +15,10 @@ struct PaneTab: Codable, Equatable {
     var viewID: String
     /// View Options (Cmd+J): what this tab changes of the global display settings.
     var options = PaneViewOptions()
+    /// Folder history (Back, Forward, Folder History), oldest first; `historyIndex` is the
+    /// folder shown (`FolderHistory.swift`).
+    var history: [FolderHistoryEntry] = []
+    var historyIndex = 0
 
     init(directory: VFSPath, cursor: VFSPath? = nil, customName: String? = nil, locked: Bool = false,
          sort: ListSortOrder, viewID: String, options: PaneViewOptions = PaneViewOptions()) {
@@ -36,6 +40,8 @@ struct PaneTab: Codable, Equatable {
         sort = try c.decodeIfPresent(ListSortOrder.self, forKey: .sort) ?? .default
         viewID = try c.decodeIfPresent(String.self, forKey: .viewID) ?? ListView.full.id
         options = try c.decodeIfPresent(PaneViewOptions.self, forKey: .options) ?? PaneViewOptions()
+        history = (try? c.decodeIfPresent([FolderHistoryEntry].self, forKey: .history)) ?? []
+        historyIndex = min(max(try c.decodeIfPresent(Int.self, forKey: .historyIndex) ?? 0, 0), max(history.count - 1, 0))
     }
 
     var title: String { customName ?? PathBar.segments(of: directory).last?.title ?? directory.displayName }
@@ -174,6 +180,8 @@ extension PaneViewController {
         if !duplicate {
             tab.customName = nil
             tab.locked = false
+            tab.history = []
+            tab.historyIndex = 0
         }
         if let directory {
             tab.directory = directory
