@@ -212,6 +212,8 @@ enum BuiltinCommands {
             },
             C(id: "file.newFile", title: "New File", defaultKeys: [K(.function(4), .shift)]) { _ in w?.newFile() },
             // Total Commander's Create Symbolic Link (Ctrl+Shift+F5 there; that key sorts by date here).
+            // Total Commander's Change Attributes (no default key there either).
+            C(id: "file.attributes", title: "Change Attributes...") { _ in w?.changeAttributes() },
             C(id: "file.createLink", title: "Create Link...", defaultKeys: [K(.function(5), [.option, .shift])]) { _ in w?.createLink() },
             C(id: "file.info", title: "Get Info", defaultKeys: [K(.character("i"), .command)]) { _ in w?.showInfo() },
             C(id: "file.calculateSize", title: "Calculate Folder Size", defaultKeys: [K(.character("s"), [.command, .shift])]) { _ in

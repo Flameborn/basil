@@ -127,6 +127,11 @@ public protocol WritableProvider: FileSystemProvider {
     /// Makes `path` a hard link to the existing file `existing` (same provider and volume).
     /// Default: `.unsupported`.
     func createHardLink(_ path: VFSPath, to existing: VFSPath) async throws
+    /// Change Attributes: permissions, dates, hidden and locked flags, owner and group of one
+    /// item (links are not followed). Default: permissions and dates through `applyMetadata`.
+    func changeAttributes(_ path: VFSPath, _ change: AttributeChange) async throws
+    /// The attributes Change Attributes shows. Default: from `metadata`.
+    func currentAttributes(of path: VFSPath) async throws -> CurrentAttributes
     /// Largest chunk the engine should use with this provider, or nil for no limit.
     var maxTransferChunkSize: Int? { get }
     /// Moves an item (file or whole folder) to the trash. Requires the `.trash` capability.
@@ -165,6 +170,12 @@ extension WritableProvider {
     public var removesFolderTrees: Bool { false }
     public func createHardLink(_ path: VFSPath, to existing: VFSPath) async throws {
         throw VFSError.unsupported("hard links")
+    }
+    public func changeAttributes(_ path: VFSPath, _ change: AttributeChange) async throws {
+        try await changeAttributesThroughMetadata(path, change)
+    }
+    public func currentAttributes(of path: VFSPath) async throws -> CurrentAttributes {
+        try await currentAttributesFromMetadata(of: path)
     }
     public func trash(_ path: VFSPath) async throws { throw VFSError.unsupported("moving to the Trash") }
     public func canTrash(_ path: VFSPath) -> Bool { capabilities.contains(.trash) }

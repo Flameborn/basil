@@ -298,6 +298,15 @@ public final class SMBProvider: ConnectedProvider, WritableProvider, LocalBacked
         try await onLocal(path) { try await local.createHardLink($0.local, to: target.local) }
     }
 
+    public func changeAttributes(_ path: VFSPath, _ change: AttributeChange) async throws {
+        try refuseShareLevel(path, "Attributes")
+        try await onLocal(path) { try await local.changeAttributes($0.local, change) }
+    }
+
+    public func currentAttributes(of path: VFSPath) async throws -> CurrentAttributes {
+        try await onLocal(path) { try await local.currentAttributes(of: $0.local) }
+    }
+
     /// Only shares are next to shares.
     private func refuseShareLevel(_ path: VFSPath, _ what: String) throws {
         if path.components.count < 2 {

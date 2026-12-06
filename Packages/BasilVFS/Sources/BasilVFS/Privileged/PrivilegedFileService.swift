@@ -115,6 +115,9 @@ public actor PrivilegedFileService {
         case .createSymlink(let path, let target):
             try await local.createSymlink(.local(path), target: target)
             return .done
+        case .changeAttributes(let path, let change):
+            try await local.changeAttributes(.local(path), change)
+            return .done
         case .trash(let path, let folder, let owner):
             return .text(try await LocalIO.run { try Self.moveToTrash(path, folder: folder, owner: owner) })
         case .removeTree(let path):

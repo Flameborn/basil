@@ -11,7 +11,7 @@ enum BuiltinMenus {
         func c(_ ids: CommandID...) -> [N] { ids.map(N.command) }
 
         layout.addMenu("Files", items:
-            c("pane.open", "pane.showPackageContents", "file.view", "file.edit", "file.newFile", "file.info") + [.separator]
+            c("pane.open", "pane.showPackageContents", "file.view", "file.edit", "file.newFile", "file.info", "file.attributes") + [.separator]
             + c("file.copy", "file.duplicate", "file.move", "file.rename", "file.multiRename", "file.mkdir", "file.createLink") + [
                 .submenu("Delete", c("file.delete", "file.deletePermanently") + [.separator] + c("file.appLeftovers")),
                 .separator,

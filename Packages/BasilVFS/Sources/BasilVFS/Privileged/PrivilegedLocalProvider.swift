@@ -140,6 +140,10 @@ public struct PrivilegedLocalProvider: WritableProvider, LocalBackedProvider {
         _ = try await call(.createSymlink(path.path, target: target))
     }
 
+    public func changeAttributes(_ path: VFSPath, _ change: AttributeChange) async throws {
+        _ = try await call(.changeAttributes(path.path, change))
+    }
+
     /// Moves an item to the Trash of its volume as root: the user's ~/.Trash on the startup
     /// disk, "<volume>/.Trashes/<uid>" elsewhere. The item keeps its owner (macOS refuses to
     /// change the files inside an app), so emptying the Trash asks for a password in Finder.

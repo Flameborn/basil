@@ -43,6 +43,8 @@ public enum PrivilegedRequest: Codable, Sendable {
     case synchronize(String)
     case readSymlink(String)
     case createSymlink(String, target: String)
+    /// Change Attributes (LocalProvider.changeAttributes): owner, group, permissions, dates, flags.
+    case changeAttributes(String, AttributeChange)
     /// Moves an item into `folder` (the user's Trash on its volume) under a free name, making
     /// the folder (mode 700, owned by `owner`) when it is missing. Returns the new path.
     case trash(String, into: String, owner: UInt32)

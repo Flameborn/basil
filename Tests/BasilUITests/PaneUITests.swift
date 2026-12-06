@@ -253,6 +253,43 @@ final class PaneUITests: XCTestCase {
         XCTAssertTrue(waitFor { self.names(in: self.rightTable).contains("song.mp3") }, "\(names(in: rightTable))")
     }
 
+    /// Files > Change Attributes: permission checkboxes follow the octal digits, and a file made
+    /// hidden leaves the pane (hidden files are not shown).
+    func testChangeAttributesHidesAFile() throws {
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
+        leftTable.typeText("so")
+        XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: 4).isSelected })
+        let menuBar = app.menuBars.firstMatch
+        menuBar.menuBarItems["Files"].click()
+        menuBar.menuItems["Change Attributes..."].click()
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3))
+        let octal = sheet.textFields["Permissions as octal digits"]
+        XCTAssertTrue(octal.waitForExistence(timeout: 3), sheet.debugDescription)
+        XCTAssertEqual(octal.value as? String, "644")
+        let othersRead = sheet.checkBoxes["Others can read"]
+        XCTAssertEqual(othersRead.value as? Int, 1)
+        othersRead.click()
+        XCTAssertTrue(waitFor { (octal.value as? String) == "640" }, "\(octal.value ?? "")")
+        let hidden = sheet.checkBoxes["Hidden"]
+        XCTAssertTrue(hidden.exists, sheet.debugDescription)
+        hidden.click()
+        XCTAssertTrue(waitFor { (hidden.value as? Int) == 1 }, "\(hidden.value ?? "")")
+        let setModified = sheet.descendants(matching: .any).matching(NSPredicate(format: "label == 'Set date modified'")).firstMatch
+        XCTAssertTrue(setModified.exists, sheet.debugDescription)
+        setModified.clickToggle()
+        XCTAssertTrue(sheet.datePickers["Date modified"].waitForExistence(timeout: 2), sheet.debugDescription)
+        XCTAssertTrue(sheet.popUpButtons["Owner"].exists, sheet.debugDescription)
+        try audit(app) { issue in
+            if issue.auditType == .action, issue.element?.elementType == .popUpButton { return true }
+            if self.isCoveredElsewhere(issue, by: sheet) { return true }
+            print("AUDIT change attributes: \(issue.auditType) \(issue.compactDescription) element=\(issue.element?.debugDescription.prefix(300) ?? "nil")")
+            return false
+        }
+        sheet.buttons["Change"].click()
+        XCTAssertTrue(waitFor { !self.names(in: self.leftTable).contains("song.mp3") }, "\(names(in: leftTable))")
+    }
+
     func testCalculateFolderSize() {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
         XCTAssertEqual(cellLabels(leftTable.tableRows.element(boundBy: 0)).prefix(2), ["Alpha", "dir"])
