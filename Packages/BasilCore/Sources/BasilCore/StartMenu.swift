@@ -3,7 +3,8 @@ import Foundation
 /// One entry of the user's Start menu (Total Commander's Start > Change Start Menu): a command,
 /// a submenu holding more entries, or a separator. Each command entry is registered as the
 /// command `start.<id>`, so it can have keys (Settings > Keys or the Start Menu section).
-public struct StartMenuEntry: Codable, Hashable, Sendable, Identifiable {
+public struct StartMenuEntry: Codable, Hashable, Sendable, MenuTreeItem {
+    public var isSubmenu: Bool { kind == .submenu }
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case command, submenu, separator
     }
@@ -163,7 +164,7 @@ public enum StartMenu {
 
     /// Every entry with its depth, in menu order (a submenu before its entries).
     public static func flattened(_ entries: [StartMenuEntry], depth: Int = 0) -> [(entry: StartMenuEntry, depth: Int)] {
-        entries.flatMap { entry in [(entry, depth)] + flattened(entry.children, depth: depth + 1) }
+        MenuTree.flattened(entries, depth: depth)
     }
 
     /// Every command entry anywhere in the tree.
@@ -171,105 +172,48 @@ public enum StartMenu {
         flattened(entries).map(\.entry).filter { $0.kind == .command }
     }
 
-    public static func entry(_ id: UUID, in entries: [StartMenuEntry]) -> StartMenuEntry? {
-        flattened(entries).first { $0.entry.id == id }?.entry
-    }
+    public static func entry(_ id: UUID, in entries: [StartMenuEntry]) -> StartMenuEntry? { MenuTree.item(id, in: entries) }
 
     /// The submenu titles leading to an entry ("Tools", "Images"); empty at the top.
-    public static func path(to id: UUID, in entries: [StartMenuEntry]) -> [String]? {
-        for entry in entries {
-            if entry.id == id { return [] }
-            if let inner = path(to: id, in: entry.children) { return [entry.title] + inner }
-        }
-        return nil
-    }
+    public static func path(to id: UUID, in entries: [StartMenuEntry]) -> [String]? { MenuTree.path(to: id, in: entries) }
 
     /// Changes the entry with `id` in place.
     public static func update(_ id: UUID, in entries: inout [StartMenuEntry], _ change: (inout StartMenuEntry) -> Void) {
-        for i in entries.indices {
-            if entries[i].id == id { change(&entries[i]); return }
-            update(id, in: &entries[i].children, change)
-        }
+        MenuTree.update(id, in: &entries, change)
     }
 
     /// Inserts `new` after the entry `after` at its level, or at the end when `after` is nil or missing.
     public static func insert(_ new: StartMenuEntry, after: UUID?, in entries: inout [StartMenuEntry]) {
-        guard let after, insertAfter(new, after, &entries) else {
-            entries.append(new)
-            return
-        }
-    }
-
-    private static func insertAfter(_ new: StartMenuEntry, _ after: UUID, _ entries: inout [StartMenuEntry]) -> Bool {
-        if let i = entries.firstIndex(where: { $0.id == after }) {
-            entries.insert(new, at: i + 1)
-            return true
-        }
-        for i in entries.indices where insertAfter(new, after, &entries[i].children) { return true }
-        return false
+        MenuTree.insert(new, after: after, in: &entries)
     }
 
     /// Removes an entry (a submenu with everything in it) and returns it.
     @discardableResult
     public static func remove(_ id: UUID, from entries: inout [StartMenuEntry]) -> StartMenuEntry? {
-        if let i = entries.firstIndex(where: { $0.id == id }) { return entries.remove(at: i) }
-        for i in entries.indices {
-            if let removed = remove(id, from: &entries[i].children) { return removed }
-        }
-        return nil
+        MenuTree.remove(id, from: &entries)
     }
 
     /// Moves an entry up or down among the entries of its submenu. False at either end.
     @discardableResult
     public static func move(_ id: UUID, by offset: Int, in entries: inout [StartMenuEntry]) -> Bool {
-        if let i = entries.firstIndex(where: { $0.id == id }) {
-            let j = i + offset
-            guard entries.indices.contains(j) else { return false }
-            entries.swapAt(i, j)
-            return true
-        }
-        for i in entries.indices where contains(id, entries[i].children) {
-            return move(id, by: offset, in: &entries[i].children)
-        }
-        return false
+        MenuTree.move(id, by: offset, in: &entries)
     }
 
-    /// Moves an entry to the end of the submenu right above it (its previous sibling).
-    /// Returns that submenu's title, or nil when the entry above is not a submenu.
+    /// Moves an entry to the end of the submenu right above it. Returns that submenu's title,
+    /// or nil when the entry above is not a submenu.
     @discardableResult
     public static func moveIntoSubmenuAbove(_ id: UUID, in entries: inout [StartMenuEntry]) -> String? {
-        if let i = entries.firstIndex(where: { $0.id == id }) {
-            guard i > 0, entries[i - 1].kind == .submenu else { return nil }
-            let entry = entries.remove(at: i)
-            entries[i - 1].children.append(entry)
-            return entries[i - 1].title
-        }
-        for i in entries.indices where contains(id, entries[i].children) {
-            return moveIntoSubmenuAbove(id, in: &entries[i].children)
-        }
-        return nil
+        MenuTree.moveIntoSubmenuAbove(id, in: &entries)
     }
 
     /// Moves an entry out of its submenu, right after the submenu. Returns the title of the
     /// submenu it is in now ("" at the top), or nil when it already is at the top.
     @discardableResult
-    public static func moveOutOfSubmenu(_ id: UUID, in entries: inout [StartMenuEntry], parentTitle: String = "") -> String? {
-        for i in entries.indices {
-            if let j = entries[i].children.firstIndex(where: { $0.id == id }) {
-                let entry = entries[i].children.remove(at: j)
-                entries.insert(entry, at: i + 1)
-                return parentTitle
-            }
-            if contains(id, entries[i].children) {
-                return moveOutOfSubmenu(id, in: &entries[i].children, parentTitle: entries[i].title)
-            }
-        }
-        return nil
+    public static func moveOutOfSubmenu(_ id: UUID, in entries: inout [StartMenuEntry]) -> String? {
+        MenuTree.moveOutOfSubmenu(id, in: &entries)
     }
 
-    public static func contains(_ id: UUID, _ entries: [StartMenuEntry]) -> Bool {
-        entries.contains { $0.id == id || contains(id, $0.children) }
-    }
+    public static func contains(_ id: UUID, _ entries: [StartMenuEntry]) -> Bool { MenuTree.contains(id, entries) }
 
     /// The menu-bar layout of the Start menu: Change Start Menu first (like TC), then the entries.
     public static func menuNodes(_ entries: [StartMenuEntry]) -> [MenuNode] {

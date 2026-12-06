@@ -14,6 +14,36 @@ public final class MenuLayout {
         public var items: [MenuNode]
         /// Shown, disabled, while the menu has nothing else to show ("No connections yet").
         public var placeholder: String?
+        /// The user's own titles of commands in this menu (Settings > Menus).
+        public var titles: [CommandID: String] = [:]
+    }
+
+    /// Menus the user changed in Settings > Menus; each replaces its menu's layout in
+    /// `shownMenus` and `shownContextMenu`, while `menus` and `contextMenu` stay the defaults.
+    public var customMenus: [CustomMenu] = [] {
+        didSet { if customMenus != oldValue { onChange?() } }
+    }
+
+    /// The menus as the menu bar shows them: the defaults with the user's changes.
+    public var shownMenus: [Menu] {
+        menus.map { menu in
+            guard let custom = customMenus.first(where: { $0.menu == menu.title }) else { return menu }
+            var shown = menu
+            shown.items = MenuEditing.apply(custom, to: menu.items)
+            shown.titles = MenuEditing.titles(in: custom.items)
+            return shown
+        }
+    }
+
+    /// The pane context menu as shown, with the user's titles.
+    public var shownContextMenu: (items: [MenuNode], titles: [CommandID: String]) {
+        guard let custom = customMenus.first(where: { $0.menu == CustomMenu.contextMenu }) else { return (contextMenu, [:]) }
+        return (MenuEditing.apply(custom, to: contextMenu), MenuEditing.titles(in: custom.items))
+    }
+
+    /// The default layout of a top-level menu or the context menu (`CustomMenu.contextMenu`).
+    public func defaultItems(of menu: String) -> [MenuNode] {
+        menu == CustomMenu.contextMenu ? contextMenu : menus.first { $0.title == menu }?.items ?? []
     }
 
     public private(set) var menus: [Menu] = []
@@ -44,6 +74,17 @@ public final class MenuLayout {
         } else {
             menus.append(Menu(title: title, items: items))
         }
+        onChange?()
+    }
+
+    /// Puts the menus named in `titles` first, in that order; the others (plugins' own menus)
+    /// keep their order after them. The built-in menus call it, because the Start menu or a
+    /// plugin may have added its menu before them.
+    public func arrange(_ titles: [String]) {
+        let rank = Dictionary(uniqueKeysWithValues: titles.enumerated().map { ($1, $0) })
+        menus = menus.enumerated().sorted { a, b in
+            (rank[a.element.title] ?? titles.count + a.offset) < (rank[b.element.title] ?? titles.count + b.offset)
+        }.map(\.element)
         onChange?()
     }
 
@@ -86,7 +127,7 @@ public final class MenuLayout {
         onChange?()
     }
 
-    private static func append(_ items: [MenuNode], into nodes: [MenuNode], path: ArraySlice<String>) -> [MenuNode] {
+    nonisolated static func append(_ items: [MenuNode], into nodes: [MenuNode], path: ArraySlice<String>) -> [MenuNode] {
         guard let title = path.first else { return nodes + items }
         var nodes = nodes
         for (i, node) in nodes.enumerated() {

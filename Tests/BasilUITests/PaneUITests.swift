@@ -147,6 +147,14 @@ final class PaneUITests: XCTestCase {
                       "\(status.value ?? "")")
     }
 
+    /// The Mac order: Basil, Files, Edit, then the other command menus (the Start menu registers
+    /// its menu before the built-in ones and once came first).
+    func testMenuBarOrder() {
+        let titles = app.menuBars.firstMatch.menuBarItems.allElementsBoundByIndex.map(\.title).filter { !$0.isEmpty }
+        let expected = ["Basil", "Files", "Edit", "Mark", "Commands", "Net", "Show", "Start", "Tabs", "Window", "Help"]
+        XCTAssertEqual(Array(titles.drop { $0 != "Basil" }.prefix(expected.count)), expected)
+    }
+
     /// XCUITest cannot type keypad keys, so the numpad commands are reached through the Mark menu.
     func testSelectGroupFromMarkMenu() throws {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })

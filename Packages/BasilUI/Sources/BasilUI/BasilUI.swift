@@ -81,6 +81,7 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
     /// The Start menu entries the registry and the menu bar have now (`StartMenuCommands.swift`).
     var appliedStartMenu: [StartMenuEntry]?
     var startMenuToken: UUID?
+    var customMenusToken: UUID?
     /// The Lua plugins (Settings > Plugins); set by the app, which starts them.
     public var plugins: PluginManager? {
         didSet {

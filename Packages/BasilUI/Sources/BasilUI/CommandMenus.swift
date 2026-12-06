@@ -60,7 +60,13 @@ enum BuiltinMenus {
             c("tab.new", "tab.duplicate", "tab.openCursorFolder", "tab.close", "tab.closeOthers") + [.separator]
             + c("tab.next", "tab.previous") + [.separator]
             + c("tab.rename", "tab.lock"))
+
+        // The Start menu registers its menu when the main window is made, before these.
+        layout.arrange(order)
     }
+
+    /// The built-in menus in menu-bar order (the Basil and Edit menus come from the app).
+    static let order = ["Files", "Mark", "Commands", "Net", "Show", StartMenu.menuTitle, "Tabs"]
 }
 
 /// Builds NSMenus from the command registry's `MenuLayout`. Every item runs its command through the
@@ -82,9 +88,9 @@ final class CommandMenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     /// One top-level menu-bar item per menu in the layout.
     func topLevelItems() -> [NSMenuItem] {
-        commands.menus.menus.map { menu in
+        commands.menus.shownMenus.map { menu in
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
-            let submenu = LayoutMenu(title: menu.title, nodes: menu.items, placeholder: menu.placeholder)
+            let submenu = LayoutMenu(title: menu.title, nodes: menu.items, placeholder: menu.placeholder, titles: menu.titles)
             submenu.delegate = self
             rebuild(submenu)
             item.submenu = submenu
@@ -94,8 +100,9 @@ final class CommandMenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     /// The pane context menu, built now for the current items.
     func contextMenu() -> NSMenu {
-        let menu = LayoutMenu(title: "Context menu", nodes: commands.menus.contextMenu, placeholder: "No commands",
-                              onlyApplicable: true)
+        let shown = commands.menus.shownContextMenu
+        let menu = LayoutMenu(title: "Context menu", nodes: shown.items, placeholder: "No commands",
+                              onlyApplicable: true, titles: shown.titles)
         menu.delegate = self
         rebuild(menu)
         return menu
@@ -118,9 +125,9 @@ final class CommandMenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
                 let title: String
                 if let menuTitle = command.menuTitle {
                     guard let ctx, let t = menuTitle(ctx) else { continue }
-                    title = t
+                    title = menu.titles[id] ?? t
                 } else {
-                    title = command.title
+                    title = menu.titles[id] ?? command.title
                 }
                 if pendingSeparator { menu.addItem(.separator()); pendingSeparator = false }
                 let item = NSMenuItem(title: title, action: #selector(runCommand(_:)), keyEquivalent: "")
@@ -135,7 +142,8 @@ final class CommandMenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
                     item.keyEquivalent = key.characters
                 }
             case .submenu(let title, let children):
-                let submenu = LayoutMenu(title: title, nodes: children, placeholder: nil, onlyApplicable: menu.onlyApplicable)
+                let submenu = LayoutMenu(title: title, nodes: children, placeholder: nil, onlyApplicable: menu.onlyApplicable,
+                                         titles: menu.titles)
                 submenu.delegate = self
                 rebuild(submenu)
                 guard submenu.numberOfItems > 0 else { continue }
@@ -243,11 +251,14 @@ final class LayoutMenu: NSMenu {
     let placeholder: String?
     /// The context menu: commands that do not fit the current items are left out.
     let onlyApplicable: Bool
+    /// The user's own titles of commands (Settings > Menus).
+    let titles: [CommandID: String]
 
-    init(title: String, nodes: [MenuNode], placeholder: String?, onlyApplicable: Bool = false) {
+    init(title: String, nodes: [MenuNode], placeholder: String?, onlyApplicable: Bool = false, titles: [CommandID: String] = [:]) {
         self.nodes = nodes
         self.placeholder = placeholder
         self.onlyApplicable = onlyApplicable
+        self.titles = titles
         super.init(title: title)
     }
 
@@ -291,10 +302,15 @@ extension KeyChord {
 extension MainWindowController {
     /// Puts the command menus (Files, Mark, Commands, Net, Show, Tabs) into `mainMenu` after the item at
     /// `index` (the app menu and the Edit menu come first), and keeps them in step with the layout.
-    /// The Edit menu then moves after the first command menu, in the Mac order File, Edit, ...
+    /// The Edit menu then moves after Files, in the Mac order Basil, Files, Edit, ...
     public func installCommandMenus(in mainMenu: NSMenu, at index: Int) {
         BuiltinMenus.register(in: commands.menus)
         ContextMenuCommands.registerLayout(in: commands.menus)
+        // Settings > Menus: the user's changes, applied at once.
+        commands.menus.customMenus = settings.settings.customMenus
+        customMenusToken = settings.onChange { [weak self] new in
+            self?.commands.menus.customMenus = new.customMenus
+        }
         let builder = CommandMenuBuilder(commands: commands, context: { [weak self] in
             // While a sheet asks something, menu commands wait like the keys do.
             guard let self, window?.attachedSheet == nil else { return nil }
@@ -306,7 +322,7 @@ extension MainWindowController {
             installed.forEach(mainMenu.removeItem)
             installed = builder.topLevelItems()
             for (offset, item) in installed.enumerated() { mainMenu.insertItem(item, at: index + offset) }
-            if let files = installed.first, let edit = mainMenu.items.first(where: { $0.submenu?.title == "Edit" }) {
+            if let files = installed.first(where: { $0.title == "Files" }) ?? installed.first, let edit = mainMenu.items.first(where: { $0.submenu?.title == "Edit" }) {
                 mainMenu.removeItem(edit)
                 mainMenu.insertItem(edit, at: mainMenu.index(of: files) + 1)
             }

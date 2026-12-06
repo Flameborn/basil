@@ -36,6 +36,8 @@ public struct BasilSettings: Codable, Equatable, Sendable {
     public var bookmarks: [Bookmark] = []
     /// The user's Start menu (Total Commander's Start > Change Start Menu), see `StartMenu`.
     public var startMenu: [StartMenuEntry] = []
+    /// Menus changed in Settings > Menus (TC's Extended Menus editing), see `CustomMenu`.
+    public var customMenus: [CustomMenu] = []
     /// Saved remote connections (Cmd+K), in the user's order. Secrets are in the Keychain.
     public var connections: [SavedConnection] = []
     /// Unencrypted servers the user chose not to be warned about again ("ftp://host:21").
@@ -133,6 +135,7 @@ public struct BasilSettings: Codable, Equatable, Sendable {
         invertIncludesFolders = try c.decodeIfPresent(Bool.self, forKey: .invertIncludesFolders) ?? d.invertIncludesFolders
         bookmarks = try c.decodeIfPresent([Bookmark].self, forKey: .bookmarks) ?? d.bookmarks
         startMenu = try c.decodeIfPresent([StartMenuEntry].self, forKey: .startMenu) ?? d.startMenu
+        customMenus = (try? c.decodeIfPresent([CustomMenu].self, forKey: .customMenus)) ?? d.customMenus
         connections = try c.decodeIfPresent([SavedConnection].self, forKey: .connections) ?? d.connections
         unencryptedAccepted = try c.decodeIfPresent([String].self, forKey: .unencryptedAccepted) ?? d.unencryptedAccepted
         verifyCopies = try c.decodeIfPresent(Bool.self, forKey: .verifyCopies) ?? d.verifyCopies

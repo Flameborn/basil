@@ -150,14 +150,19 @@ final class SyncWindowController: NSWindowController, NSWindowDelegate, NSTableV
         status.stringValue = "Press Return or Compare to compare the folders."
         status.lineBreakMode = .byTruncatingTail
 
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Files"))
-        column.title = "Files"
-        column.resizingMask = .autoresizingMask
-        table.addTableColumn(column)
-        table.headerView = nil
+        // Real columns with headers, like TC's synchronize window; VoiceOver reads the row's
+        // Name cell as one sentence (SyncCell), the other cells as their own text.
+        for (title, width) in Self.columns {
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(title))
+            column.title = title
+            column.width = width ?? 320
+            column.minWidth = 40
+            column.resizingMask = .userResizingMask
+            table.addTableColumn(column)
+        }
         // There is always a cursor row (clicking below the rows keeps it).
         table.allowsEmptySelection = false
-        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.style = .plain
         table.rowHeight = Theme.rowHeight + 2
         table.intercellSpacing = NSSize(width: 0, height: 0)
@@ -435,9 +440,6 @@ final class SyncWindowController: NSWindowController, NSWindowDelegate, NSTableV
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard let index = rows[safe: row], let formatters = controller?.settings.formatters else { return nil }
         let entry = entries[index]
-        let id = NSUserInterfaceItemIdentifier("syncRow")
-        let cell = tableView.makeView(withIdentifier: id, owner: nil) as? CompareRowCell
-            ?? CompareRowCell(identifier: id, widths: [nil, 90, 140, 100, 90, 140], flexibleFont: Theme.listFont)
         func size(_ item: FileItem?) -> String {
             guard let item else { return "" }
             if let files = entry.folderFiles {
@@ -454,10 +456,20 @@ final class SyncWindowController: NSWindowController, NSWindowDelegate, NSTableV
         let isMarked = marked.contains(entry.id)
         let spoken = [entry.relative + (entry.isFolder ? ", folder" : ""), Self.stateWords(entry.state), Self.actionWords(entry.action),
                       side("left", entry.left), side("right", entry.right)].joined(separator: ", ") + (isMarked ? ", selected" : "")
-        cell.show([(isMarked ? "* " : "") + entry.relative, size(entry.left), date(entry.left), Self.actionWord(entry.action, entry.state),
-                   size(entry.right), date(entry.right)], spoken: spoken)
+        let texts = [(isMarked ? "* " : "") + entry.relative, size(entry.left), date(entry.left),
+                     Self.actionWord(entry.action, entry.state), size(entry.right), date(entry.right)]
+        guard let tableColumn, let column = Self.columns.firstIndex(where: { $0.title == tableColumn.identifier.rawValue }) else { return nil }
+        let cell = tableView.makeView(withIdentifier: tableColumn.identifier, owner: nil) as? SyncCell
+            ?? SyncCell(identifier: tableColumn.identifier, monospaced: column != 0)
+        cell.show(texts[column], spoken: column == 0 ? spoken : texts[column])
         return cell
     }
+
+    /// Titles (also the identifiers, which accessibility names cells after) and fixed widths;
+    /// the Name column takes the rest.
+    static let columns: [(title: String, width: CGFloat?)] = [
+        ("Name", nil), ("Left size", 110), ("Left date", 140), ("Action", 100), ("Right size", 110), ("Right date", 140),
+    ]
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let view = CompareRowBackground()
@@ -526,7 +538,7 @@ final class SyncWindowController: NSWindowController, NSWindowDelegate, NSTableV
         let id = entries[index].id
         if marked.contains(id) { marked.remove(id) } else { marked.insert(id) }
         let row = table.selectedRow
-        table.reloadData(forRowIndexes: [row], columnIndexes: [0])
+        table.reloadData(forRowIndexes: [row], columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))
         report((marked.contains(id) ? "Selected, " : "Deselected, ") + (marked.isEmpty ? "none" : marked.count == 1 ? "1 file" : "\(marked.count) files"))
         if row + 1 < rows.count { table.selectRowIndexes([row + 1], byExtendingSelection: false) }
     }
@@ -620,4 +632,46 @@ extension MainWindowController {
         }
         syncWindow?.show(left: left, right: right)
     }
+}
+
+/// A cell of the sync table. The Name cell reads the whole row as one sentence ("Inner, folder,
+/// only on the left, copy to the right, ..."), the others their own text.
+final class SyncCell: NSTableCellView {
+    private let label = NSTextField(labelWithString: "")
+    private var spoken = ""
+
+    init(identifier: NSUserInterfaceItemIdentifier, monospaced: Bool) {
+        super.init(frame: .zero)
+        self.identifier = identifier
+        label.font = monospaced ? NSFont.monospacedSystemFont(ofSize: 12, weight: .regular) : Theme.listFont
+        label.textColor = Theme.text
+        label.lineBreakMode = .byTruncatingTail
+        label.setAccessibilityElement(false)
+        label.cell?.setAccessibilityElement(false)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet { label.textColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : Theme.text }
+    }
+
+    func show(_ text: String, spoken: String) {
+        label.stringValue = text
+        self.spoken = spoken
+    }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
+    override func accessibilityLabel() -> String? { spoken }
+    override func accessibilityValue() -> Any? { spoken }
 }
