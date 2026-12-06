@@ -251,12 +251,16 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
         progressWindow.announce = { [weak self] message in self?.announce(message) }
         progressWindow.sizeFormat = { [weak self] in self?.settings.settings.size ?? SizeFormat() }
         progressWindow.placeName = { [weak self] in self?.placeName(of: $0) ?? $0.path }
-        queue.onItemStarted = { [weak self] item in self?.progressWindow.itemStarted(item) }
+        queue.onItemStarted = { [weak self] item in
+            self?.progressSounds.itemStarted(item.id)
+            self?.progressWindow.itemStarted(item)
+        }
         queue.onProgress = { [weak self] item in
             guard let self, settings.settings.progressSounds else { return }
             progressSounds.progress(of: item.id, fraction: item.fraction)
         }
         queue.onItemStopped = { [weak self] item in
+            self?.progressSounds.itemStopped(item.id)
             self?.progressWindow.itemStopped(item)
             self?.rereadRemotePanes()
             self?.left.refreshAnnotations()

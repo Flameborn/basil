@@ -51,25 +51,48 @@ public enum ProgressSparkle {
 }
 
 /// When a progress sound plays: on every change of the whole percentage of the running item
-/// (like NVDA), not for an item's first report of 0 percent, never without a fraction.
+/// (like NVDA), never without a fraction. Operations that are over within about a second stay
+/// silent, because their completion sound follows at once (user request 2026-12-06): no sound
+/// in an item's first `grace` seconds, and none starts while the estimated time left (elapsed
+/// time over the fraction done) is under `minimumTimeLeft`. Once sounding, an item goes on
+/// sounding. 100 percent never sounds: the completion sound says that.
 public struct ProgressSoundSteps: Sendable {
+    public static let grace = 1.0
+    public static let minimumTimeLeft = 0.5
+
     private var item: UUID?
     private var last: Int?
+    private var sounding = false
+    private var stoppedItem: UUID?
 
     public init() {}
 
-    /// The percentage to sound for this report, or nil for none.
-    public mutating func percent(for item: UUID, fraction: Double?) -> Int? {
-        guard let fraction, fraction.isFinite else { return nil }
-        let percent = Int((min(max(fraction, 0), 1) * 100).rounded(.down))
+    /// The percentage to sound for this report `elapsed` seconds after the item started,
+    /// or nil for none.
+    public mutating func percent(for item: UUID, fraction: Double?, elapsed: Double) -> Int? {
         if self.item != item {
             self.item = item
-            last = percent
-            return percent > 0 ? percent : nil
+            last = nil
+            sounding = false
         }
+        guard item != stoppedItem, let fraction, fraction.isFinite else { return nil }
+        let clamped = min(max(fraction, 0), 1)
+        let percent = Int((clamped * 100).rounded(.down))
         guard percent != last else { return nil }
         last = percent
-        return percent
+        if !sounding {
+            // An item close to its end would sound only just before its completion sound.
+            guard elapsed >= Self.grace, percent > 0 else { return nil }
+            let timeLeft = elapsed / clamped - elapsed
+            guard timeLeft >= Self.minimumTimeLeft else { return nil }
+            sounding = true
+        }
+        return percent < 100 ? percent : nil
+    }
+
+    /// The item stopped: nothing more sounds for it.
+    public mutating func stopped(_ item: UUID) {
+        stoppedItem = item
     }
 }
 
@@ -82,13 +105,30 @@ public final class ProgressSoundPlayer {
     private var node: AVAudioPlayerNode?
     private var buffers: [Int: AVAudioPCMBuffer] = [:]
     private var stopTask: Task<Void, Never>?
+    private var started: [UUID: ContinuousClock.Instant] = [:]
     private let format = AVAudioFormat(standardFormatWithSampleRate: ProgressSparkle.sampleRate, channels: 1)!
 
     public init() {}
 
+    /// The queue started `item`; its quiet first second counts from here.
+    public func itemStarted(_ item: UUID) {
+        started[item] = .now
+    }
+
+    /// The queue stopped `item` (finished, failed or cancelled).
+    public func itemStopped(_ item: UUID) {
+        started[item] = nil
+        steps.stopped(item)
+    }
+
     /// A progress report of `item`; plays a sound when the whole percentage changed.
     public func progress(of item: UUID, fraction: Double?) {
-        guard let percent = steps.percent(for: item, fraction: fraction) else { return }
+        let start = started[item] ?? {
+            started[item] = .now
+            return .now
+        }()
+        let elapsed = (ContinuousClock.now - start) / .seconds(1)
+        guard let percent = steps.percent(for: item, fraction: fraction, elapsed: elapsed) else { return }
         play(percent: percent)
     }
 
