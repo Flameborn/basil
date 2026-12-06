@@ -226,6 +226,33 @@ final class PaneUITests: XCTestCase {
         }, "\(rows.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label })")
     }
 
+    /// Option+Shift+F5: a symbolic link to the cursor file in the other pane's folder (Beta),
+    /// storing a relative path.
+    func testCreateLinkInOtherPane() throws {
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
+        leftTable.typeText("so")
+        XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: 4).isSelected })
+        leftTable.typeKey(.F5, modifierFlags: [.option, .shift])
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3))
+        let field = sheet.textFields["Link name"]
+        XCTAssertTrue(waitFor { (field.value as? String)?.hasSuffix("/Beta/song.mp3") == true }, "\(field.value ?? "")")
+        XCTAssertTrue(sheet.popUpButtons["Kind"].exists, sheet.debugDescription)
+        let relative = sheet.checkBoxes["Relative path"]
+        XCTAssertEqual(relative.value as? Int, 0, "absolute by default")
+        relative.click()
+        // An edited text field makes the audit report a Parent/Child mismatch.
+        field.typeKey(.tab, modifierFlags: [])
+        try audit(app) { issue in
+            if issue.auditType == .action, issue.element?.elementType == .popUpButton { return true }
+            if self.isCoveredElsewhere(issue, by: sheet) { return true }
+            print("AUDIT create link: \(issue.auditType) \(issue.compactDescription) element=\(issue.element?.debugDescription.prefix(300) ?? "nil")")
+            return false
+        }
+        sheet.buttons["Create"].click()
+        XCTAssertTrue(waitFor { self.names(in: self.rightTable).contains("song.mp3") }, "\(names(in: rightTable))")
+    }
+
     func testCalculateFolderSize() {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
         XCTAssertEqual(cellLabels(leftTable.tableRows.element(boundBy: 0)).prefix(2), ["Alpha", "dir"])

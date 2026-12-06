@@ -124,6 +124,9 @@ public protocol WritableProvider: FileSystemProvider {
     func synchronize(_ path: VFSPath) async throws
     func readSymlink(_ path: VFSPath) async throws -> String
     func createSymlink(_ path: VFSPath, target: String) async throws
+    /// Makes `path` a hard link to the existing file `existing` (same provider and volume).
+    /// Default: `.unsupported`.
+    func createHardLink(_ path: VFSPath, to existing: VFSPath) async throws
     /// Largest chunk the engine should use with this provider, or nil for no limit.
     var maxTransferChunkSize: Int? { get }
     /// Moves an item (file or whole folder) to the trash. Requires the `.trash` capability.
@@ -160,6 +163,9 @@ extension WritableProvider {
     public var destinationCaveats: [String] { [] }
     public func createFileInPlace(_ path: VFSPath, replacing: Bool) async throws -> (any WritableFile)? { nil }
     public var removesFolderTrees: Bool { false }
+    public func createHardLink(_ path: VFSPath, to existing: VFSPath) async throws {
+        throw VFSError.unsupported("hard links")
+    }
     public func trash(_ path: VFSPath) async throws { throw VFSError.unsupported("moving to the Trash") }
     public func canTrash(_ path: VFSPath) -> Bool { capabilities.contains(.trash) }
 }

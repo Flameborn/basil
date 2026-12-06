@@ -14,6 +14,7 @@ public struct OperationKind: RawRepresentable, Hashable, Sendable, Codable, Expr
     public static let makeDirectory: OperationKind = "mkdir"
     public static let newFile: OperationKind = "newfile"
     public static let rename: OperationKind = "rename"
+    public static let createLink: OperationKind = "createlink"
     public static let testArchive: OperationKind = "testarchive"
     public static let pack: OperationKind = "pack"
     public static let createChecksums: OperationKind = "createchecksums"
@@ -55,6 +56,7 @@ public enum OperationKindCatalog {
         OperationKindInfo(kind: .makeDirectory, name: "New Folder", pastTense: "created"),
         OperationKindInfo(kind: .newFile, name: "New File", pastTense: "created"),
         OperationKindInfo(kind: .rename, name: "Rename", pastTense: "renamed"),
+        OperationKindInfo(kind: .createLink, name: "Create Link", pastTense: "created"),
         OperationKindInfo(kind: .pack, name: "Pack", pastTense: "packed"),
         OperationKindInfo(kind: .unpack, name: "Unpack", pastTense: "unpacked"),
         OperationKindInfo(kind: .testArchive, name: "Test Archive", pastTense: "tested"),

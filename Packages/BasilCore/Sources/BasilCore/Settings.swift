@@ -82,6 +82,10 @@ public struct BasilSettings: Codable, Equatable, Sendable {
     public var packEncryptNames = false
     /// The Create Checksum Files dialog starts with the algorithm used last (an algorithm's raw value).
     public var checksumAlgorithm = "sha256"
+    /// Create Link dialog (Option+Shift+F5), remembered: a hard link instead of a symbolic one
+    /// (off at first), and a symbolic link that stores a relative path (off: absolute, like TC).
+    public var linkHard = false
+    public var linkRelative = false
     /// Unpack dialog (Option+F9), remembered: extract into a folder named after the archive when
     /// it has several items at the top (on at first), the file mask, "Unpack folder paths" (on),
     /// and how "Delete archive after unpacking" deletes (the Trash at first). The delete box
@@ -158,6 +162,8 @@ public struct BasilSettings: Codable, Equatable, Sendable {
         packSolid = try c.decodeIfPresent(Bool.self, forKey: .packSolid) ?? d.packSolid
         packEncryptNames = try c.decodeIfPresent(Bool.self, forKey: .packEncryptNames) ?? d.packEncryptNames
         checksumAlgorithm = try c.decodeIfPresent(String.self, forKey: .checksumAlgorithm) ?? d.checksumAlgorithm
+        linkHard = try c.decodeIfPresent(Bool.self, forKey: .linkHard) ?? d.linkHard
+        linkRelative = try c.decodeIfPresent(Bool.self, forKey: .linkRelative) ?? d.linkRelative
         unpackOwnFolder = try c.decodeIfPresent(Bool.self, forKey: .unpackOwnFolder) ?? d.unpackOwnFolder
         unpackMask = try c.decodeIfPresent(String.self, forKey: .unpackMask) ?? d.unpackMask
         unpackPaths = try c.decodeIfPresent(Bool.self, forKey: .unpackPaths) ?? d.unpackPaths

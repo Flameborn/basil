@@ -211,6 +211,8 @@ enum BuiltinCommands {
                 if (pane()?.model.selected.count ?? 0) > 1 { w?.multiRename() } else { w?.renameCursorItem() }
             },
             C(id: "file.newFile", title: "New File", defaultKeys: [K(.function(4), .shift)]) { _ in w?.newFile() },
+            // Total Commander's Create Symbolic Link (Ctrl+Shift+F5 there; that key sorts by date here).
+            C(id: "file.createLink", title: "Create Link...", defaultKeys: [K(.function(5), [.option, .shift])]) { _ in w?.createLink() },
             C(id: "file.info", title: "Get Info", defaultKeys: [K(.character("i"), .command)]) { _ in w?.showInfo() },
             C(id: "file.calculateSize", title: "Calculate Folder Size", defaultKeys: [K(.character("s"), [.command, .shift])]) { _ in
                 guard let w else { return }

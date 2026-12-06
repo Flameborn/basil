@@ -292,6 +292,12 @@ public final class SMBProvider: ConnectedProvider, WritableProvider, LocalBacked
         try await onLocal(path) { try await local.createSymlink($0.local, target: target) }
     }
 
+    public func createHardLink(_ path: VFSPath, to existing: VFSPath) async throws {
+        try refuseShareLevel(path, "Links")
+        guard let target = try await resolve(existing) else { throw VFSError.notFound(existing) }
+        try await onLocal(path) { try await local.createHardLink($0.local, to: target.local) }
+    }
+
     /// Only shares are next to shares.
     private func refuseShareLevel(_ path: VFSPath, _ what: String) throws {
         if path.components.count < 2 {

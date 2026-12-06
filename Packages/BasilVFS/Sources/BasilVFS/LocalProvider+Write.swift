@@ -213,6 +213,24 @@ extension LocalProvider: WritableProvider {
         }
     }
 
+    public func createHardLink(_ path: VFSPath, to existing: VFSPath) async throws {
+        try await LocalIO.run {
+            guard link(existing.path, path.path) == 0 else {
+                let code = errno
+                switch code {
+                case EXDEV: throw VFSError.failed("A hard link must be on the same volume as \(existing.name)")
+                case EPERM, ENOTSUP:
+                    var st = Darwin.stat()
+                    if lstat(existing.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR {
+                        throw VFSError.failed("Folders cannot have hard links")
+                    }
+                    throw Self.writeError(code, path)
+                default: throw Self.writeError(code, path)
+                }
+            }
+        }
+    }
+
     static func writeError(_ code: Int32, _ path: VFSPath) -> VFSError {
         switch code {
         case EEXIST: .alreadyExists(path)
