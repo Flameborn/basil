@@ -53,7 +53,7 @@ enum BuiltinMenus {
                 + (1...9).map { N.command(CommandID(rawValue: "view.custom\($0)")) }),
             .submenu("Sort By", c("sort.name", "sort.ext", "sort.date", "sort.size", "sort.unsorted")),
             .separator,
-        ] + c("view.options", "pane.toggleHidden", "pane.readStatus"))
+        ] + c("view.branch", "view.options", "pane.toggleHidden", "pane.readStatus"))
 
         // After Show, Total Commander's place; filled from Settings > Start Menu (StartMenuCommands.swift).
         layout.addMenu(StartMenu.menuTitle, items: StartMenu.menuNodes([]))

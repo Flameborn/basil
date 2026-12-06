@@ -7,6 +7,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 ## Unreleased
 
 - The Files menu is next to the Basil menu again (Basil, Files, Edit, ...). The Start menu had pushed itself to the front.
+- Branch View (Cmd+B, Show menu), like Total Commander's Ctrl+B: every file of the folder and its subfolders in one list. Cmd+B again or Backspace goes back.
 - Swap Panes (Cmd+U) exchanges what the two panes show, with their tabs, like Total Commander's Ctrl+U. Same Folder in Other Pane (Option+Return) shows the current folder in the other pane too, and Open in Left Pane / Open in Right Pane (Cmd+Option+Left / Right) open the folder under the cursor there. All in the Commands menu.
 - Command Palette (Cmd+Shift+P, Commands menu): type part of any command's name, key or menu and press Return to run it. Plugin commands and Start menu entries are there too; the commands you ran last come first.
 - Folder history, like Total Commander's: Back (Option+Left) and Forward (Option+Right) go through the folders each tab has shown, with the cursor where it was, and Folder History (Option+Down) lists them. On US keyboards Cmd+[ and Cmd+] work too, like in Finder. Commands, Go To.
