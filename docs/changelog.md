@@ -6,6 +6,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+## 1.0.0 - 2026-12-10
+
 - A Start menu like Total Commander's, in the menu bar after Show. Make your own entries in Settings, Start Menu: shell commands (shown in the output window, run in a terminal, or in the background with only the result spoken), opening items with an app, going to a folder in either pane or a new tab, or any of Basil's commands. Entries can sit in submenus, between separators, and have their own keys. Commands take Total Commander's placeholders (%P, %N, %S, %T, %L and more), quoted for the shell automatically, %[Question] asks for a value when the entry runs, and an entry can show its command for changes before it runs. Add Example offers ready-made entries to start from, and Try It runs an entry from Settings.
 - Deleting permanently tells you what is going on: Basil first counts what it will delete ("Counting: 12,000 items so far, in Plugins/Waves"), then shows "Deleted 1,240 of 29,814 items, about 3 minutes left, in ..." with a progress bar that moves, instead of 0 percent until the end. It is also about twice as fast on SMB shares and other network volumes: several files of a folder are deleted at once, and each file needs one request to the server instead of three.
 - Progress sounds, like NVDA's audio progress bars but gentle: a soft rising sparkle on every percent of the running queue item, whether or not the progress window shows. Turn them off in Settings, Sounds and Speech, Progress.
