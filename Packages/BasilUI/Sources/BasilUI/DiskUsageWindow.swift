@@ -1536,8 +1536,12 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
         alert.alertStyle = toTrash ? .informational : .warning
         alert.addButton(withTitle: targets.emptiesTrash ? "Empty Trash" : toTrash ? "Move to Trash" : "Delete")
         alert.addButton(withTitle: "Cancel")
+        // Settings > Confirmations decides for Trash moves and permanent deletes; emptying the
+        // Trash always asks.
+        let settings = controller.settings.settings
+        let ask = targets.emptiesTrash || (toTrash ? settings.confirmTrash : settings.confirmPermanentDelete)
         Task {
-            guard await controller.present(alert, in: window) == 0 else { return }
+            if ask { guard await controller.present(alert, in: window) == 0 else { return } }
             let items = nodes.compactMap(self.fileItem)
             controller.queueDiskUsageDelete(items, toTrash: toTrash) { [weak self] in
                 Task { await self?.afterDelete(nodes, toTrash: toTrash) }

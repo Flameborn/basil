@@ -42,6 +42,12 @@ public struct BasilSettings: Codable, Equatable, Sendable {
     public var connections: [SavedConnection] = []
     /// Unencrypted servers the user chose not to be warned about again ("ftp://host:21").
     public var unencryptedAccepted: [String] = []
+    /// Settings > Confirmations: F8 and every other Move to Trash ask first (on by default).
+    public var confirmTrash = true
+    /// Settings > Confirmations: Shift+F8 and other permanent deletes ask first (on by default).
+    public var confirmPermanentDelete = true
+    /// Settings > Confirmations: Shift+F5 on several items asks first (on by default).
+    public var confirmDuplicate = true
     /// Copying and moving: read the destination back and compare hashes (off by default).
     public var verifyCopies = false
     /// Automatic re-reads of a source that changes during a copy, before asking what to do.
@@ -147,6 +153,9 @@ public struct BasilSettings: Codable, Equatable, Sendable {
         customMenus = (try? c.decodeIfPresent([CustomMenu].self, forKey: .customMenus)) ?? d.customMenus
         connections = try c.decodeIfPresent([SavedConnection].self, forKey: .connections) ?? d.connections
         unencryptedAccepted = try c.decodeIfPresent([String].self, forKey: .unencryptedAccepted) ?? d.unencryptedAccepted
+        confirmTrash = try c.decodeIfPresent(Bool.self, forKey: .confirmTrash) ?? d.confirmTrash
+        confirmPermanentDelete = try c.decodeIfPresent(Bool.self, forKey: .confirmPermanentDelete) ?? d.confirmPermanentDelete
+        confirmDuplicate = try c.decodeIfPresent(Bool.self, forKey: .confirmDuplicate) ?? d.confirmDuplicate
         verifyCopies = try c.decodeIfPresent(Bool.self, forKey: .verifyCopies) ?? d.verifyCopies
         unstableSourceRetries = try c.decodeIfPresent(Int.self, forKey: .unstableSourceRetries) ?? d.unstableSourceRetries
         secureCopy = try c.decodeIfPresent(Bool.self, forKey: .secureCopy) ?? d.secureCopy

@@ -6,6 +6,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+- Settings has a new Confirmations section, for the questions Basil asks before it acts. Turn off "Ask before moving items to the Trash" and F8, Move to Trash in the menus, the context menu, the command palette and Disk Usage move items to the Trash at once. Asking before permanent deletes and before duplicating several items (Shift+F5) can be turned off there too, and servers you chose not to be warned about for missing encryption are listed, with Warn Again.
 - Deleting permanently tells you what is going on: Basil first counts what it will delete ("Counting: 12,000 items so far, in Plugins/Waves"), then shows "Deleted 1,240 of 29,814 items, about 3 minutes left, in ..." with a progress bar that moves, instead of 0 percent until the end. It is also about twice as fast on SMB shares and other network volumes: several files of a folder are deleted at once, and each file needs one request to the server instead of three.
 - Progress sounds, like NVDA's audio progress bars but gentle: a soft rising sparkle on every percent of the running queue item, whether or not the progress window shows. Turn them off in Settings, Sounds and Speech, Progress.
 - View as Text or Hex (Shift+F3, Files menu), like Total Commander's Lister: any file, of any size, as text, binary or hex (keys 1, 2 and 3), with a choice of encoding, wrapped lines (W) and Find Text (Cmd+F). VoiceOver reads each row as one line ("line 12: text", "offset 16: 48 65 ..."). F3 is unchanged.

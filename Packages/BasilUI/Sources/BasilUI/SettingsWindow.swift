@@ -9,7 +9,7 @@ import SwiftUI
 
 /// The sections of Settings, in the sidebar's order.
 public enum SettingsTab: String, Hashable, Sendable, CaseIterable {
-    case general, views, display, navigation, search, bookmarks, startMenu, menus, copying, editing, sounds, keys, plugins, themes
+    case general, views, display, navigation, search, bookmarks, startMenu, menus, copying, confirmations, editing, sounds, keys, plugins, themes
 
     var title: String {
         switch self {
@@ -22,6 +22,7 @@ public enum SettingsTab: String, Hashable, Sendable, CaseIterable {
         case .startMenu: "Start Menu"
         case .menus: "Menus"
         case .copying: "Copying"
+        case .confirmations: "Confirmations"
         case .editing: "Editor and Terminal"
         case .sounds: "Sounds and Speech"
         case .keys: "Keys"
@@ -364,6 +365,7 @@ struct SettingsView: View {
         case .startMenu: if let keys { StartMenuSettings(store: store, keys: keys) }
         case .menus: if let keys { MenuSettings(store: store, keys: keys) }
         case .copying: CopySettings(store: store)
+        case .confirmations: ConfirmationSettings(store: store)
         case .editing: EditorSettings(store: store)
         case .sounds: FeedbackSettingsView(store: store)
         case .keys: if let keys { KeySettings(model: keys) }
@@ -766,6 +768,54 @@ struct CopySettings: View {
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryTextColor)
             AdministratorHelperSettings()
+        }
+        .settingsForm()
+    }
+}
+
+// MARK: - Confirmations
+
+/// Which questions Basil asks before it acts, like Total Commander's confirmation options.
+struct ConfirmationSettings: View {
+    @Bindable var store: SettingsStore
+
+    var body: some View {
+        Form {
+            Section("Deleting") {
+                Toggle(isOn: $store.settings.confirmTrash) { ControlLabel("Ask before moving items to the Trash") }
+                    .accessibilityLabel("Ask before moving items to the Trash")
+                Text("F8, Forward Delete, Move to Trash in the menus, the context menu and the command palette, and Disk Usage. Off: the items go to the Trash at once; Finder's Put Back still brings them back. On by default.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+                Toggle(isOn: $store.settings.confirmPermanentDelete) { ControlLabel("Ask before deleting items permanently") }
+                    .accessibilityLabel("Ask before deleting items permanently")
+                Text("Shift+F8, Delete Permanently, deleting inside archives, on servers and on shares without a Trash. Off: the items are deleted at once and cannot be brought back. On by default. Emptying the Trash in Disk Usage always asks, and so do plugins that want to delete.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+            }
+            Section("Copying") {
+                Toggle(isOn: $store.settings.confirmDuplicate) { ControlLabel("Ask before duplicating several items") }
+                    .accessibilityLabel("Ask before duplicating several items")
+                Text("Shift+F5 with more than one item selected. One item is always duplicated at once. On by default.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+            }
+            Section("Unencrypted connections") {
+                Text("Basil warns before connecting to a server without encryption (plain FTP, WebDAV over HTTP, S3 over HTTP). Servers you chose not to be warned about again:")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+                if store.settings.unencryptedAccepted.isEmpty {
+                    Text("None")
+                }
+                ForEach(store.settings.unencryptedAccepted, id: \.self) { server in
+                    HStack {
+                        Text(server)
+                        Spacer()
+                        Button("Warn Again") { store.settings.unencryptedAccepted.removeAll { $0 == server } }
+                            .accessibilityLabel("Warn again about \(server)")
+                    }
+                }
+            }
         }
         .settingsForm()
     }

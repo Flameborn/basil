@@ -1184,6 +1184,43 @@ final class PaneUITests: XCTestCase {
         XCTAssertTrue(waitFor { NSPasteboard.general.string(forType: .string) == fixture + "/Alpha" })
     }
 
+    /// Settings > Confirmations: with "Ask before deleting items permanently" off, Shift+F8 deletes
+    /// at once. (Permanent rather than Trash, so the test never touches the user's Trash.)
+    func testConfirmationsTabTurnsOffTheDeleteQuestion() throws {
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
+        leftTable.typeKey(",", modifierFlags: .command)
+        let settings = app.windows["Basil Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 3))
+        let tab = settingsSection("Confirmations", in: settings)
+        XCTAssertTrue(tab.waitForExistence(timeout: 2), settings.debugDescription)
+        tab.click()
+        let trash = settings.switches["Ask before moving items to the Trash"]
+        XCTAssertTrue(trash.waitForExistence(timeout: 2), settings.debugDescription)
+        XCTAssertEqual(trash.value as? Int, 1, "Trash moves ask by default")
+        let permanent = settings.switches["Ask before deleting items permanently"]
+        XCTAssertEqual(permanent.value as? Int, 1, "permanent deletes ask by default")
+        XCTAssertEqual(settings.switches["Ask before duplicating several items"].value as? Int, 1)
+        XCTAssertTrue(settings.staticTexts["None"].exists, settings.debugDescription)
+        try audit(app) { issue in
+            if issue.auditType == .action, let element = issue.element, !element.isEnabled { return true }
+            if self.isCoveredElsewhere(issue, by: settings) { return true }
+            print("AUDIT confirmation settings: \(issue.auditType) \(issue.compactDescription) element=\(issue.element?.debugDescription.prefix(300) ?? "nil")")
+            return false
+        }
+        permanent.clickToggle()
+        XCTAssertTrue(waitFor { permanent.value as? Int == 0 })
+        settings.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(waitFor { !settings.exists })
+
+        leftTable.click()
+        leftTable.typeText("so")
+        let songRow = names(in: leftTable).firstIndex(of: "song.mp3") ?? -1
+        XCTAssertTrue(waitFor { self.leftTable.tableRows.element(boundBy: songRow).isSelected }, "\(names(in: leftTable))")
+        leftTable.typeKey(.F8, modifierFlags: .shift)
+        XCTAssertTrue(waitFor { !self.names(in: self.leftTable).contains("song.mp3") }, "\(names(in: leftTable))")
+        XCTAssertFalse(app.sheets.firstMatch.exists)
+    }
+
     func testCopySettingsTab() throws {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
         leftTable.typeKey(",", modifierFlags: .command)

@@ -62,7 +62,8 @@ extension MainWindowController {
     }
 
     /// Shift+F5: copies the selected items (or the cursor item) into the same folder as
-    /// "name (2).ext", the first free number. One item goes at once; several are confirmed first.
+    /// "name (2).ext", the first free number. One item goes at once; several are confirmed first
+    /// unless Settings > Confirmations turned that off.
     func duplicateItems() {
         let items = targetItems
         guard !items.isEmpty else { return announce("No items") }
@@ -70,7 +71,7 @@ extension MainWindowController {
         guard let window, ensureReadable(directory), ensureWritable(directory, archives: false, items: true) else { return }
         let pane = activePane
         Task {
-            if items.count > 1 {
+            if items.count > 1, settings.settings.confirmDuplicate {
                 guard await confirm(in: window, message: "Duplicate \(FeedbackText.items(items.count))?",
                                     confirm: "Duplicate") else { return }
             }
@@ -349,8 +350,10 @@ extension MainWindowController {
         alert.alertStyle = toTrash ? .informational : .warning
         alert.addButton(withTitle: toTrash ? "Move to Trash" : "Delete")
         alert.addButton(withTitle: "Cancel")
+        // Settings > Confirmations decides whether to ask (deleting from an archive is permanent).
+        let ask = toTrash ? settings.settings.confirmTrash : settings.settings.confirmPermanentDelete
         Task {
-            guard await present(alert, in: window) == 0 else { return }
+            if ask { guard await present(alert, in: window) == 0 else { return } }
             if let archive {
                 queueArchiveUpdate(.delete(items.map(\.path)), reloading: [archive])
             } else {
