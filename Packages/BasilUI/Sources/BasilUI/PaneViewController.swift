@@ -50,6 +50,8 @@ final class PaneViewController: NSViewController {
     private(set) lazy var commandBar = CommandLineBar(defaults: defaults)
     /// The directory currently displayed (after a load completes).
     private var shownDirectory: VFSPath?
+    /// Inside `withoutCursorDetours`: cursor moves are not reported to the delegate.
+    private var cursorDetours = 0
     private var settingsToken: UUID?
 
     /// The list view (Brief, Full, custom) shown in this pane.
@@ -431,11 +433,13 @@ final class PaneViewController: NSViewController {
     private func rebuildColumnsKeepingCursor() {
         let cursor = cursorRow
         // AppKit's detour through row 1 is not announced, and the cursor row is not read again.
-        table.withoutFocusAnnouncements(force: true) {
-            applyColumns()
-            table.reloadData()
-            if let cursor, cursor < table.numberOfRows, table.selectedRow != cursor {
-                table.selectRowIndexes(IndexSet(integer: cursor), byExtendingSelection: false)
+        withoutCursorDetours {
+            table.withoutFocusAnnouncements(force: true) {
+                applyColumns()
+                table.reloadData()
+                if let cursor, cursor < table.numberOfRows, table.selectedRow != cursor {
+                    table.selectRowIndexes(IndexSet(integer: cursor), byExtendingSelection: false)
+                }
             }
         }
     }
@@ -995,10 +999,12 @@ final class PaneViewController: NSViewController {
             if changedDirectory { holdFocusForAnnotations() }
             // One announcement of the cursor row at the end: AppKit's own fix of the selection
             // during the reload, and the move to the target, are not read on their own.
-            table.withoutFocusAnnouncements {
-                table.reloadData()
-                let target = cursor.flatMap { path in model.rows.firstIndex { $0.path == path } } ?? 0
-                moveCursor(to: target)
+            withoutCursorDetours {
+                table.withoutFocusAnnouncements {
+                    table.reloadData()
+                    let target = cursor.flatMap { path in model.rows.firstIndex { $0.path == path } } ?? 0
+                    moveCursor(to: target)
+                }
             }
             updateHeader()
             updateStatus()
@@ -1206,7 +1212,21 @@ extension PaneViewController: NSTableViewDataSource, NSTableViewDelegate {
     func tableViewColumnDidResize(_ notification: Notification) { saveColumnLayout() }
     func tableViewColumnDidMove(_ notification: Notification) { saveColumnLayout() }
 
-    func tableViewSelectionDidChange(_ notification: Notification) { delegate?.paneCursorDidChange(self) }
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        guard cursorDetours == 0 else { return }
+        delegate?.paneCursorDidChange(self)
+    }
+
+    /// A reload makes AppKit move the cursor (to row 0 or 1) before it is put back. Those moves
+    /// are not reported; the delegate hears of the cursor once afterwards. Otherwise the open
+    /// Quick Look panel switched to the first item and back on every refresh, which restarted a
+    /// playing sound (an SMB share sends a folder change about every second while it is read).
+    private func withoutCursorDetours(_ body: () -> Void) {
+        cursorDetours += 1
+        body()
+        cursorDetours -= 1
+        if cursorDetours == 0 { delegate?.paneCursorDidChange(self) }
+    }
 }
 
 // MARK: - Keys
