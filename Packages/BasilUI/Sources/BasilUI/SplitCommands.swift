@@ -122,7 +122,7 @@ struct SplitView: View {
 extension MainWindowController {
     /// Files > Split > Split File: the cursor file, into the other pane's folder.
     func splitFile() {
-        guard let item = activePane.cursorItem else { return announce("No items") }
+        guard let item = activePane.cursorItem else { return announceImmediately("No items") }
         guard case .file = item.kind else { return announce("Choose a file to split") }
         guard let window, ensureReadable(activePane.model.directory) else { return }
         let other = otherPane.model.directory

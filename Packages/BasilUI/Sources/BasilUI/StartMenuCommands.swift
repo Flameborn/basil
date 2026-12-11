@@ -236,7 +236,7 @@ extension MainWindowController {
         switch entry.openTarget {
         case .selection:
             let items = targetItems
-            guard !items.isEmpty else { return announce("No items") }
+            guard !items.isEmpty else { return announceImmediately("No items") }
             let local = items.compactMap { providers.localPath(of: $0.path) }
             guard local.count == items.count else {
                 return announce("Only items on this Mac or on mounted shares can be opened with an app")
@@ -323,7 +323,7 @@ extension MainWindowController {
                 target = openConnectionPath(line)
             }
         }
-        guard let target else { return announce("No path on the clipboard") }
+        guard let target else { return announceImmediately("No path on the clipboard") }
         Task {
             guard let item = try? await providers.provider(for: target.location).item(at: target) else {
                 return announce("Not found: \(target.location == .local ? target.path : target.description)")

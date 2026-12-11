@@ -170,7 +170,7 @@ extension MainWindowController {
     /// Cmd+I: the Info sheet for the cursor item.
     func showInfo() {
         guard let window else { return }
-        guard let item = activePane.cursorItem else { return announce("No items") }
+        guard let item = activePane.cursorItem else { return announceImmediately("No items") }
         let model = InfoModel(item: item, formatters: settings.formatters, registry: providers)
         model.announce = { [weak self] in self?.announce($0) }
         let hosting = NSHostingController(rootView: InfoView(model: model))

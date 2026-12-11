@@ -171,7 +171,7 @@ extension MainWindowController {
     /// the other pane's folder.
     func packItems() {
         let items = targetItems
-        guard !items.isEmpty else { return announce("No items") }
+        guard !items.isEmpty else { return announceImmediately("No items") }
         guard let window, ensureReadable(activePane.model.directory) else { return }
         let formats = providers.packFormats
         guard !formats.isEmpty else { return announce("No archive formats available") }

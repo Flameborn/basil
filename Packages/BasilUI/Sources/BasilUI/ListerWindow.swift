@@ -8,7 +8,7 @@ extension MainWindowController {
     /// Shift+F3 (Files > View as Text or Hex): the text and hex viewer for the cursor file, like
     /// Total Commander's Lister. F3 keeps Basil's viewer and Quick Look.
     func viewAsTextOrHex() {
-        guard let item = activePane.cursorItem else { return announce("No items") }
+        guard let item = activePane.cursorItem else { return announceImmediately("No items") }
         if item.isDirectoryLike { return announce("\(item.name) is a folder") }
         guard ensureReadable(activePane.model.directory) else { return }
         guard let provider = try? providers.writableProvider(for: item.path.location) else {

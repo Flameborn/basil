@@ -305,7 +305,7 @@ extension MainWindowController {
     /// Files > Change Attributes...: for the selected (or cursor) items.
     func changeAttributes() {
         let items = targetItems
-        guard !items.isEmpty else { return announce("No items") }
+        guard !items.isEmpty else { return announceImmediately("No items") }
         guard let window, ensureWritable(activePane.model.directory, archives: false, items: true) else { return }
         let pane = activePane
         let what = items.count == 1 ? items[0].name : FeedbackText.items(items.count)

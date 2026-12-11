@@ -11,7 +11,7 @@ extension MainWindowController {
 
     func copyOrMove(_ mode: TransferMode) {
         let items = targetItems
-        guard !items.isEmpty else { return announce("No items") }
+        guard !items.isEmpty else { return announceImmediately("No items") }
         guard let window, ensureReadable(activePane.model.directory) else { return }
         let sourceFolder = activePane.model.directory
         if mode == .move, !ensureWritable(sourceFolder, items: true) { return }
@@ -66,7 +66,7 @@ extension MainWindowController {
     /// unless Settings > Confirmations turned that off.
     func duplicateItems() {
         let items = targetItems
-        guard !items.isEmpty else { return announce("No items") }
+        guard !items.isEmpty else { return announceImmediately("No items") }
         let directory = activePane.model.directory
         guard let window, ensureReadable(directory), ensureWritable(directory, archives: false, items: true) else { return }
         let pane = activePane
@@ -88,7 +88,7 @@ extension MainWindowController {
     }
 
     func renameCursorItem() {
-        guard let item = activePane.cursorItem, let parent = item.path.parent else { return announce("No items") }
+        guard let item = activePane.cursorItem, let parent = item.path.parent else { return announceImmediately("No items") }
         guard let window, ensureWritable(parent) else { return }
         let pane = activePane
         let baseLength = item.isDirectoryLike ? item.name.utf16.count
@@ -120,7 +120,7 @@ extension MainWindowController {
     /// names in the item's own folder, and the results show the new names afterwards.
     func multiRename() {
         let items = targetItems
-        guard !items.isEmpty else { return announce("No items") }
+        guard !items.isEmpty else { return announceImmediately("No items") }
         let pane = activePane
         let directory = pane.model.directory
         let listing = Listings.info(directory.location)
@@ -257,7 +257,7 @@ extension MainWindowController {
     /// patterns match the name decides: one app opens directly, several show a menu at the cursor
     /// row. Without a matching rule the global editor is used.
     func editCursorItem() {
-        guard let item = activePane.cursorItem else { return announce("No items") }
+        guard let item = activePane.cursorItem else { return announceImmediately("No items") }
         if item.isDirectoryLike { return announce("\(item.name) is a folder") }
         guard ensureReadable(activePane.model.directory) else { return }
         guard let apps = EditorRules.apps(for: item.name, in: settings.settings.editorRules) else {
@@ -334,7 +334,7 @@ extension MainWindowController {
 
     func delete(permanently: Bool) {
         let items = targetItems
-        guard !items.isEmpty else { return announce("No items") }
+        guard !items.isEmpty else { return announceImmediately("No items") }
         guard let window, ensureWritable(activePane.model.directory, items: true) else { return }
         let what = items.count == 1 ? items[0].name : FeedbackText.items(items.count)
         // Each item's own place decides (in search results the items' real paths; on a share
