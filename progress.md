@@ -1,6 +1,8 @@
 # Progress
 
-## Current state (2026-12-06)
+## Current state (2026-12-11)
+
+Send with Wormhole (2026-12-11, requested: sending only from the F5 dialog was awkward): the Wormhole plugin has Send with Wormhole... (`plugin.basil.wormhole.send`) in the context menu (Shift+F10, VO+Shift+M; in its Plugins submenu like every plugin command, movable in Settings > Menus) and in Net > Wormhole, for the selected or cursor items. It runs `basil.copy(items, Wormhole top, { ask = true })`: the new `ask` option makes the host show the target place's F5 controls alone (`askTransferOptions`: Link works for, Downloads allowed) and queue the copy with them; Cancel queues nothing. Inside Wormhole it says the items are already there. Plugin test checks the option reaches the host; not yet tried by the user with VoiceOver.
 
 Slow deletes on SMB (2026-12-06, reported: deleting a folder of 29,814 items on the user's NAS share showed 0 percent for over 10 minutes; the user cancelled it). Measured on that share: an unlink takes about 9 ms alone and about 6 ms with four or more at once (the server barely overlaps them); Basil made three requests per file (fingerprint lstat, lstat in `remove`, unlink), one after another, and reported nothing until a top-level item was gone. Now a permanent `DeleteOperation` lists every tree first (`listTree`, `DeleteNode`; the listing was needed anyway), reported as "Counting: N items so far, in folder", then removes the files of each folder 8 at a time (`parallelRemovals`) through `WritableProvider.remove(_:isDirectory:)` (LocalProvider and SMBProvider: unlink or rmdir without the lstat; default: `remove`), asking about failures one after another afterwards, and reports "Deleted 1,240 of 29,814 items, about 3 minutes left, in folder" with the share removed as the progress (`DeleteProgress`). On the share: 10.8 ms per item before, 5.7 ms now. Moving to the Trash is unchanged. Test `deleteCountsFirstThenRemovesFilesInParallel`.
 

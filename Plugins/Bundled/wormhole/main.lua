@@ -264,6 +264,19 @@ basil.command{
   run = function() basil.navigate(basil.path(place, "/")) end,
 }
 
+-- The selected items (or the cursor item) as a new room, from the context menu or Net > Wormhole:
+-- the same as F5 into Wormhole's top folder, with its choices asked first.
+basil.command{
+  id = "send", title = "Send with Wormhole...", menu = "Net", context = true, when = "items",
+  run = function(ctx)
+    if ctx.pane.folder.place == place then
+      basil.announce("These are already in Wormhole. Copy Link on a room gives its link.")
+      return
+    end
+    basil.copy(ctx.pane.items, basil.path(place, "/"), { ask = true })
+  end,
+}
+
 basil.command{
   id = "openLink", title = "Open Wormhole Link...", menu = "Net",
   run = function()
