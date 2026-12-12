@@ -6,6 +6,9 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+- Option+Up and Option+Down jump to the first and last item in the panes, like other Mac lists (Home and End still work). Folder History moved from Option+Down to Cmd+Y. ([#10](https://github.com/Flameborn/basil/pull/10), thanks to [@trypsynth](https://github.com/trypsynth))
+- VoiceOver now stops what it is saying for short replies to keys that did nothing, such as "Only one tab" for Cmd+W or Ctrl+Tab, "No items", "Nothing selected" and "No earlier folder". Before, they waited until VoiceOver had finished, for example reading the list after Tab. ([#11](https://github.com/Flameborn/basil/pull/11), thanks to [@trypsynth](https://github.com/trypsynth))
+
 ## 1.0.0 - 2026-12-10
 
 - A Start menu like Total Commander's, in the menu bar after Show. Make your own entries in Settings, Start Menu: shell commands (shown in the output window, run in a terminal, or in the background with only the result spoken), opening items with an app, going to a folder in either pane or a new tab, or any of Basil's commands. Entries can sit in submenus, between separators, and have their own keys. Commands take Total Commander's placeholders (%P, %N, %S, %T, %L and more), quoted for the shell automatically, %[Question] asks for a value when the entry runs, and an entry can show its command for changes before it runs. Add Example offers ready-made entries to start from, and Try It runs an entry from Settings.
