@@ -89,7 +89,7 @@ enum BuiltinCommands {
               defaultKeys: [K(.left, .option), K(.character("["), .command)]) { _ in pane()?.goInHistory(by: -1) },
             C(id: "go.forward", title: "Forward",
               defaultKeys: [K(.right, .option), K(.character("]"), .command)]) { _ in pane()?.goInHistory(by: 1) },
-            C(id: "go.history", title: "Folder History...", defaultKeys: [K(.down, .option)]) { _ in pane()?.showHistoryMenu() },
+            C(id: "go.history", title: "Folder History...", defaultKeys: [K(.character("y"), .command)]) { _ in pane()?.showHistoryMenu() },
             // Go (Finder's Go menu keys). Cmd+Shift+G asks for a path, with suggestions.
             C(id: "go.path", title: "Go to Folder or File",
               defaultKeys: [K(.character("g"), [.command, .shift])]) { _ in w?.goToPath() },
@@ -120,8 +120,8 @@ enum BuiltinCommands {
             C(id: "go.computer", title: "Go to Volumes", defaultKeys: [K(.character("c"), [.command, .shift])]) { _ in
                 pane()?.navigate(to: .local("/Volumes"))
             },
-            C(id: "cursor.first", title: "First Item", defaultKeys: [K(.home)]) { _ in pane()?.moveCursor(to: 0) },
-            C(id: "cursor.last", title: "Last Item", defaultKeys: [K(.end)]) { _ in pane()?.moveCursor(to: .max) },
+            C(id: "cursor.first", title: "First Item", defaultKeys: [K(.home), K(.up, .option)]) { _ in pane()?.moveCursor(to: 0) },
+            C(id: "cursor.last", title: "Last Item", defaultKeys: [K(.end), K(.down, .option)]) { _ in pane()?.moveCursor(to: .max) },
             // Page Up / Page Down (Fn+Up / Fn+Down) move the cursor by a visible page, like TC.
             C(id: "cursor.pageUp", title: "Page Up", defaultKeys: [K(.pageUp)]) { _ in pane()?.moveCursorByPage(-1) },
             C(id: "cursor.pageDown", title: "Page Down", defaultKeys: [K(.pageDown)]) { _ in pane()?.moveCursorByPage(1) },
