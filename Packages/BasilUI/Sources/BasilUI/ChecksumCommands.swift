@@ -11,7 +11,7 @@ extension MainWindowController {
               ensureWritable(activePane.model.directory, archives: false) else { return }
         let pane = activePane
         let items = targetItems
-        guard !items.isEmpty else { return announce("No items") }
+        guard !items.isEmpty else { return announceImmediately("No items") }
         let directory = pane.model.directory
         let baseName = items.count == 1 ? items[0].name : directory.displayName
         Task {

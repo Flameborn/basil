@@ -37,7 +37,7 @@ extension MainWindowController {
         let changed = activePane.model.invertSelection(includeFolders: includeFolders)
         // Nothing to invert (a folder of folders with the setting off) says why instead of
         // "Selected, 0 items".
-        if changed == 0 { return announce(includeFolders ? "No items" : "No files to invert") }
+        if changed == 0 { return announceImmediately(includeFolders ? "No items" : "No files to invert") }
         let count = activePane.model.selected.count
         Announcement.postImmediately(count > 0 ? "Selected, \(itemCount(count))" : "Deselected")
     }
@@ -52,7 +52,7 @@ extension MainWindowController {
     /// Mark > Save Selection: Restore Selection (Num/) then brings this selection back.
     func saveSelection() {
         let pane = activePane
-        guard !pane.model.selected.isEmpty else { return announce("Nothing selected") }
+        guard !pane.model.selected.isEmpty else { return announceImmediately("Nothing selected") }
         pane.model.saveSelection()
         announce("Saved selection, \(itemCount(pane.model.selected.count))")
     }
@@ -62,7 +62,7 @@ extension MainWindowController {
         guard let window else { return }
         let pane = activePane
         let names = pane.model.rows.filter { pane.model.selected.contains($0.path) }.map(\.name)
-        guard !names.isEmpty else { return announce("Nothing selected") }
+        guard !names.isEmpty else { return announceImmediately("Nothing selected") }
         let panel = NSSavePanel()
         panel.title = "Save Selection to File"
         panel.message = "The selected names are saved one per line."
@@ -131,7 +131,7 @@ extension MainWindowController {
             pane.model.setOnlySelected(false, cursor: pane.cursorPath)
             return announce("Showing all items")
         }
-        guard !pane.model.selected.isEmpty else { return announce("Nothing selected") }
+        guard !pane.model.selected.isEmpty else { return announceImmediately("Nothing selected") }
         let count = pane.model.selected.count
         let cursor = pane.cursorPath.flatMap { pane.model.selected.contains($0) ? $0 : nil }
             ?? pane.model.rows.first { pane.model.selected.contains($0.path) }?.path

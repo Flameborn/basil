@@ -46,7 +46,7 @@ extension PaneViewController {
     func goInHistory(by offset: Int) {
         let target = tabs[activeTabIndex].historyIndex + offset
         guard tabs[activeTabIndex].history.indices.contains(target) else {
-            return delegate?.pane(self, announce: offset < 0 ? "No earlier folder" : "No later folder") ?? ()
+            return delegate?.pane(self, announceImmediately: offset < 0 ? "No earlier folder" : "No later folder") ?? ()
         }
         goToHistoryEntry(target)
     }
@@ -67,7 +67,7 @@ extension PaneViewController {
     /// Folder History: the tab's folders, newest first, the current one checked.
     func showHistoryMenu() {
         let tab = tabs[activeTabIndex]
-        guard tab.history.count > 1 else { return delegate?.pane(self, announce: "No other folders yet") ?? () }
+        guard tab.history.count > 1 else { return delegate?.pane(self, announceImmediately: "No other folders yet") ?? () }
         let menu = NSMenu(title: "Folder history")
         menu.autoenablesItems = false
         for (index, entry) in tab.history.enumerated().reversed() {

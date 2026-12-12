@@ -127,7 +127,7 @@ extension MainWindowController {
     /// Copy Path / Copy Name: the selected items (or the cursor item), one per line, like TC.
     func copyToClipboard(_ text: (FileItem) -> String, what: String) {
         let items = targetItems
-        guard !items.isEmpty else { return announce("No items") }
+        guard !items.isEmpty else { return announceImmediately("No items") }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(items.map(text).joined(separator: "\n"), forType: .string)
         announce(items.count == 1 ? "\(what) copied" : "\(items.count) \(what.lowercased())s copied")
@@ -149,7 +149,7 @@ extension MainWindowController {
     /// line. Dropbox makes a link where there is none yet.
     func copyLinks() {
         let items = targetItems
-        guard !items.isEmpty else { return announce("No items") }
+        guard !items.isEmpty else { return announceImmediately("No items") }
         guard let provider = linkProvider else {
             return activePane.report("Links can only be made for files on a service that shares them, such as Dropbox, Nextcloud or S3")
         }

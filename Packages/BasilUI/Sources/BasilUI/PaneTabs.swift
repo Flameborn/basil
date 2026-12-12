@@ -193,13 +193,13 @@ extension PaneViewController {
 
     /// Cmd+W: closes the active tab; the last one stays.
     func closeTab() {
-        guard tabs.count > 1 else { return delegate?.pane(self, announce: "Only one tab") ?? () }
+        guard tabs.count > 1 else { return delegate?.pane(self, announceImmediately: "Only one tab") ?? () }
         tabs.remove(at: activeTabIndex)
         switchToTab(min(activeTabIndex, tabs.count - 1), saveCurrent: false)
     }
 
     func closeOtherTabs() {
-        guard tabs.count > 1 else { return delegate?.pane(self, announce: "Only one tab") ?? () }
+        guard tabs.count > 1 else { return delegate?.pane(self, announceImmediately: "Only one tab") ?? () }
         tabs = [currentTabState()]
         activeTabIndex = 0
         tabsChanged()
@@ -208,7 +208,7 @@ extension PaneViewController {
 
     /// Ctrl+Tab / Ctrl+Shift+Tab, wrapping around.
     func cycleTab(by offset: Int) {
-        guard tabs.count > 1 else { return delegate?.pane(self, announce: "Only one tab") ?? () }
+        guard tabs.count > 1 else { return delegate?.pane(self, announceImmediately: "Only one tab") ?? () }
         switchToTab((activeTabIndex + offset + tabs.count) % tabs.count)
     }
 

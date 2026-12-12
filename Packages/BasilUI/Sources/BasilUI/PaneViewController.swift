@@ -669,7 +669,7 @@ final class PaneViewController: NSViewController {
     func calculateSizes(of items: [FileItem]) {
         let folders = items.filter(\.isDirectoryLike)
         guard !folders.isEmpty else {
-            delegate?.pane(self, announce: "No folders")
+            delegate?.pane(self, announceImmediately: "No folders")
             return
         }
         sizeTask?.cancel()
@@ -699,7 +699,7 @@ final class PaneViewController: NSViewController {
     func calculateAllSizes() {
         let folders = model.rows.filter(\.isDirectoryLike)
         guard !folders.isEmpty else {
-            delegate?.pane(self, announce: "No folders")
+            delegate?.pane(self, announceImmediately: "No folders")
             return
         }
         sizeTask?.cancel()

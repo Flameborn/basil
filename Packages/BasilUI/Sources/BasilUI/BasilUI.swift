@@ -362,6 +362,13 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
     public func announce(_ message: String, interrupting: Bool) {
         Announcement.post(message, interrupting: interrupting)
     }
+
+    /// For replies to a key that changed nothing ("No items", "Only one tab"): they cut off
+    /// whatever VoiceOver is saying, also its own reading of the row or the list after Tab
+    /// (`Announcement.postImmediately`). Not for messages followed by a cursor move or a reload.
+    func announceImmediately(_ message: String) {
+        Announcement.postImmediately(message)
+    }
 }
 
 extension MainWindowController: PaneViewControllerDelegate {

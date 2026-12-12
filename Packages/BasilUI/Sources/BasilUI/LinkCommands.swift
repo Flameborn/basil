@@ -8,7 +8,7 @@ import BasilVFS
 extension MainWindowController {
     func createLink() {
         guard let window else { return }
-        guard let item = activePane.cursorItem else { return announce("No items") }
+        guard let item = activePane.cursorItem else { return announceImmediately("No items") }
         let directory = activePane.model.directory
         let other = otherPane.model.directory
         let base = other.location == .local ? other.path : other.description
