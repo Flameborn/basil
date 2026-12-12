@@ -12,8 +12,10 @@ public protocol PluginHost: AnyObject {
     /// The folder the other pane shows.
     var otherDirectory: VFSPath? { get }
     func enqueue(_ operation: any QueueOperation)
-    /// F5 / F6 to `target` (a folder).
-    func transfer(_ sources: [VFSPath], to target: VFSPath, move: Bool)
+    /// F5 / F6 to `target` (a folder). With `askChoices`, the controls the target's place adds to
+    /// the F5 / F6 dialog are asked for first (nothing is queued when cancelled); otherwise their
+    /// defaults apply.
+    func transfer(_ sources: [VFSPath], to target: VFSPath, move: Bool, askChoices: Bool)
     /// F8 (to the Trash where there is one) or Shift+F8.
     func delete(_ items: [VFSPath], toTrash: Bool)
     func makeDirectory(_ path: VFSPath)

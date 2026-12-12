@@ -14,17 +14,33 @@ extension MainWindowController: PluginHost {
 
     public func enqueue(_ operation: any QueueOperation) { queue.add(operation) }
 
-    /// Copies and moves a plugin asks for go to the queue at once, with the copy settings.
-    public func transfer(_ sources: [VFSPath], to target: VFSPath, move: Bool) {
+    /// Copies and moves a plugin asks for go to the queue with the copy settings: at once, or with
+    /// `askChoices` after the controls the target's place adds to the F5 / F6 dialog (a sheet with
+    /// only those controls; nothing is queued when it is cancelled).
+    public func transfer(_ sources: [VFSPath], to target: VFSPath, move: Bool, askChoices: Bool) {
         guard !sources.isEmpty else { return }
         if target.location.container != nil || sources.contains(where: { $0.location.container != nil }) {
             return announce("Plugins cannot copy into or out of archives yet")
         }
+        let mode: TransferMode = move ? .move : .copy
         let s = settings.settings
         let options = SecureCopyOptions(verifyDestination: s.verifyCopies, unstableRetries: s.unstableSourceRetries,
                                         secure: s.secureCopy)
-        queue.add(TransferOperation(mode: move ? .move : .copy, sources: sources, target: target,
-                                    registry: providers, options: options, administrator: administratorFiles))
+        let queueIt: ([String: String]) -> Void = { [weak self] choices in
+            guard let self else { return }
+            queue.add(TransferOperation(mode: mode, sources: sources, target: target, registry: providers,
+                                        options: options, administrator: administratorFiles, choices: choices))
+        }
+        guard askChoices, let window = NSApp.keyWindow ?? window else { return queueIt([:]) }
+        Task {
+            let wanted = await transferOptions(into: target, mode: mode)
+            guard !wanted.options.isEmpty else { return queueIt([:]) }
+            let verb = move ? "Move" : "Copy"
+            let what = sources.count == 1 ? sources[0].name : FeedbackText.items(sources.count)
+            guard let choices = await askTransferOptions(in: window, message: "\(verb) \(what) to \(wanted.place):",
+                                                         confirm: verb, choices: wanted) else { return }
+            queueIt(choices)
+        }
     }
 
     /// Deletes a plugin asks for are confirmed first, like F8 and Shift+F8.

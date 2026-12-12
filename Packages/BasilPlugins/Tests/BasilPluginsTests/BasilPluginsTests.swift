@@ -12,6 +12,8 @@ final class FakeHost: PluginHost, WorkspaceContext {
     var asked: [PluginDialog] = []
     var answers: [PluginDialogAnswer] = []
     var transfers: [([VFSPath], VFSPath, Bool)] = []
+    /// Whether each transfer asked for the target place's choices first.
+    var transfersAsking: [Bool] = []
     var deleted: [([VFSPath], Bool)] = []
     var made: [VFSPath] = []
     var renamed: [(VFSPath, String)] = []
@@ -32,7 +34,10 @@ final class FakeHost: PluginHost, WorkspaceContext {
     func navigate(to directory: VFSPath) { navigated.append(directory) }
     func announce(_ message: String) { announced.append(message) }
     func enqueue(_ operation: any QueueOperation) { queue.add(operation) }
-    func transfer(_ sources: [VFSPath], to target: VFSPath, move: Bool) { transfers.append((sources, target, move)) }
+    func transfer(_ sources: [VFSPath], to target: VFSPath, move: Bool, askChoices: Bool) {
+        transfers.append((sources, target, move))
+        transfersAsking.append(askChoices)
+    }
     func delete(_ items: [VFSPath], toTrash: Bool) { deleted.append((items, toTrash)) }
     func makeDirectory(_ path: VFSPath) { made.append(path) }
     func rename(_ path: VFSPath, to name: String) { renamed.append((path, name)) }
@@ -360,7 +365,7 @@ struct Setup {
         basil.command{ id = "go", title = "Go", run = function(ctx)
           local here = ctx.pane.folder
           basil.copy({ basil.join(here, "a") }, ctx.other.folder)
-          basil.move(basil.join(here, "b"), "/tmp/target")
+          basil.move(basil.join(here, "b"), "/tmp/target", { ask = true })
           basil.delete({ basil.join(here, "c") }, { trash = false })
           basil.mkdir(basil.join(here, "New"))
           basil.rename(basil.join(here, "d"), "e")
@@ -377,6 +382,7 @@ struct Setup {
         #expect(s.host.transfers.first?.0 == [.local(here + "/a")] && s.host.transfers.first?.1 == .local("/tmp")
                 && s.host.transfers.first?.2 == false)
         #expect(s.host.transfers.last?.0 == [.local(here + "/b")] && s.host.transfers.last?.2 == true)
+        #expect(s.host.transfersAsking == [false, true])
         #expect(s.host.deleted.first?.0 == [.local(here + "/c")] && s.host.deleted.first?.1 == false)
         #expect(s.host.made == [.local(here + "/New")])
         #expect(s.host.renamed.first?.0 == .local(here + "/d") && s.host.renamed.first?.1 == "e")

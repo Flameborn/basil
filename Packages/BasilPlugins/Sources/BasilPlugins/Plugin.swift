@@ -203,7 +203,8 @@ public final class Plugin: @unchecked Sendable {
             guard let sources = paths(first), let target = path(a.count > 1 ? a[1] : .nil) else {
                 return .failure("basil.\(name) needs the items and a target folder")
             }
-            return onMain { host in host.transfer(sources, to: target, move: name == "move") }
+            let ask = (a.count > 2 ? a[2]["ask"].bool : nil) ?? false
+            return onMain { host in host.transfer(sources, to: target, move: name == "move", askChoices: ask) }
         case "delete":
             guard let items = paths(first) else { return .failure("basil.delete needs the items") }
             let trash = (a.count > 1 ? a[1]["trash"].bool : nil) ?? true
