@@ -8,6 +8,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 - Option+Up and Option+Down jump to the first and last item in the panes, like other Mac lists (Home and End still work). Folder History moved from Option+Down to Cmd+Y. ([#10](https://github.com/Flameborn/basil/pull/10), thanks to [@trypsynth](https://github.com/trypsynth))
 - VoiceOver now stops what it is saying for short replies to keys that did nothing, such as "Only one tab" for Cmd+W or Ctrl+Tab, "No items", "Nothing selected" and "No earlier folder". Before, they waited until VoiceOver had finished, for example reading the list after Tab. ([#11](https://github.com/Flameborn/basil/pull/11), thanks to [@trypsynth](https://github.com/trypsynth))
+- Fix: Quicklook no longer restarts audio playback on smb shares. SMB shares indicate that a file change happens every second during quicklook, which in turn results in the cursor jumping back to the top and then back to the played audio file again.
 
 ## 1.0.0 - 2026-12-10
 
