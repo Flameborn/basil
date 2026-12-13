@@ -75,6 +75,30 @@ import Testing
         #expect(await poll { model.rows.map(\.name) == ["a.txt"] }, "\(model.rows.map(\.name))")
         model.stop()
     }
+
+    /// A refresh keeps the cursor where it is when the listing arrives, not where it was when the
+    /// refresh started: on a slow share the user moves on meanwhile (Quick Look through sounds).
+    @Test func refreshKeepsTheCursorMovedWhileListing() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("basil-pane-\(UUID())")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: url) }
+        for name in ["a.mp3", "b.mp3", "c.mp3"] { try Data().write(to: url.appendingPathComponent(name)) }
+        let registry = ProviderRegistry()
+        registry.register(LocalProvider())
+        let dir = VFSPath.local(url.path)
+        let model = PaneModel(registry: registry, directory: dir)
+        var cursor: VFSPath? = dir.appending("a.mp3")
+        var reported: [VFSPath?] = []
+        model.currentCursorProvider = { cursor }
+        model.onEvent = { event in if case .reloaded(let c) = event { reported.append(c) } }
+        model.load(dir)
+        #expect(await poll { reported.count == 1 })
+        model.refresh()
+        cursor = dir.appending("c.mp3") // the user pressed Down twice while the folder was read
+        #expect(await poll { reported.count == 2 })
+        #expect(reported.last == dir.appending("c.mp3"))
+        model.stop()
+    }
 }
 
 /// Total Commander's numpad selection: groups, same extension, invert, restore.

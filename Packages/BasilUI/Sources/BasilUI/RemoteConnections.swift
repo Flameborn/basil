@@ -405,7 +405,7 @@ extension MainWindowController {
             let unwatched = location.container == nil && Listings.info(location) == nil && location != .local
                 && !provider.capabilities.contains(.watch)
             if provider is any ConnectedProvider || unwatched {
-                pane.model.reload(cursor: pane.cursorPath)
+                pane.model.refresh()
             }
         }
     }

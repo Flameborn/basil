@@ -75,7 +75,7 @@ extension MainWindowController {
             let queued = queue.add(SaveTextFileOperation(path: path, text: names.joined(separator: "\n") + "\n", registry: providers))
             queued.whenDone = { [weak self] state in
                 guard let self, state == .finished else { return }
-                for p in [left, right] where p.model.directory == path.parent { p.model.reload(cursor: p.cursorPath) }
+                for p in [left, right] where p.model.directory == path.parent { p.model.refresh() }
             }
         }
     }

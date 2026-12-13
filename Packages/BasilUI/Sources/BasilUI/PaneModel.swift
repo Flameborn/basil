@@ -61,7 +61,10 @@ final class PaneModel {
     // MARK: Loading
 
     /// Loads `target`. On failure the pane stays where it was and `.failed` is emitted.
-    func load(_ target: VFSPath, cursor: VFSPath? = nil, keepState: Bool = false) {
+    /// With `followCursor` the cursor stays on the item it is on when the listing arrives (not when
+    /// the load started): a refresh of a slow folder (an SMB share) must not pull the cursor back
+    /// to where it was before the keys pressed meanwhile.
+    func load(_ target: VFSPath, cursor: VFSPath? = nil, keepState: Bool = false, followCursor: Bool = false) {
         let provider: any FileSystemProvider
         do { provider = try registry.provider(for: target.location) } catch {
             onEvent?(.failed(error))
@@ -101,8 +104,8 @@ final class PaneModel {
                 }
                 // The start folder is never a "change", so it is also watched when nothing is yet.
                 if changedDirectory || self.watchTask == nil { self.startWatching(provider) }
-                self.pendingLoadCursor = .some(cursor)
-                await self.rebuildRows(cursor: cursor)
+                self.pendingLoadCursor = followCursor ? nil : .some(cursor)
+                await self.rebuildRows(cursor: cursor, followCursor: followCursor)
                 self.isLoading = false
                 if gen == self.generation { self.loadingTarget = nil }
                 self.onEvent?(.loadingChanged)
@@ -118,6 +121,9 @@ final class PaneModel {
     }
 
     func reload(cursor: VFSPath?) { load(directory, cursor: cursor, keepState: true) }
+
+    /// Lists the folder again; the cursor stays on whatever item it is on once the listing arrives.
+    func refresh() { load(directory, keepState: true, followCursor: true) }
 
     // MARK: Sorting / filtering / hidden
 
@@ -163,7 +169,9 @@ final class PaneModel {
         Task { await rebuildRows(cursor: cursor) }
     }
 
-    private func rebuildRows(cursor: VFSPath?) async {
+    /// `followCursor`: the rows keep the cursor the view has when they are ready (`cursor` is ignored),
+    /// unless a load's own cursor is still pending.
+    private func rebuildRows(cursor: VFSPath?, followCursor: Bool = false) async {
         let items = allItems
         let showHidden = showHidden
         let filter = filter
@@ -171,7 +179,7 @@ final class PaneModel {
         let gen = generation
         rowsGeneration += 1
         let rowsGen = rowsGeneration
-        let cursor = pendingLoadCursor ?? cursor
+        let pending = pendingLoadCursor
         let rows = await Task.detached(priority: .userInitiated) { () -> [FileItem] in
             items.filter {
                 (showHidden || !$0.isHidden) && (filter?.matches($0.name) ?? true) && (only?.contains($0.path) ?? true)
@@ -179,6 +187,8 @@ final class PaneModel {
         }.value
         guard gen == generation, rowsGen == rowsGeneration else { return }
         pendingLoadCursor = nil
+        // Read before the rows change: the view finds its cursor item in the rows shown now.
+        let cursor = pending ?? (followCursor ? currentCursorProvider?() : cursor)
         self.rows = rows
         onEvent?(.reloaded(cursor: cursor))
     }
@@ -228,7 +238,7 @@ final class PaneModel {
             let sorted = await Task.detached(priority: .userInitiated) { ItemSorter.sorted(items, by: order) }.value
             if gen == generation, order == sortOrder, start == directory { allItems = withFolderSizes(sorted) }
         }
-        await rebuildRows(cursor: currentCursorProvider?())
+        await rebuildRows(cursor: nil, followCursor: true)
         return results
     }
 
@@ -386,13 +396,13 @@ final class PaneModel {
         }
     }
 
-    /// Applies watcher changes as a diff against the current listing; the cursor stays on the same path.
+    /// Applies watcher changes as a diff against the current listing; the cursor stays on the item
+    /// it is on when the changes are applied (the user may move it while a slow server answers).
     private func flushChanges() async {
-        let cursorHint = currentCursorProvider?()
         if pendingReloadAll || pendingChanges.count > incrementalLimit {
             pendingReloadAll = false
             pendingChanges.removeAll()
-            reload(cursor: cursorHint)
+            refresh()
             return
         }
         let changes = pendingChanges
@@ -421,7 +431,7 @@ final class PaneModel {
         }.value
         allItems = patched
         selected = selected.filter { path in updated[path] == nil || updated[path]! != nil }
-        await rebuildRows(cursor: cursorHint)
+        await rebuildRows(cursor: nil, followCursor: true)
     }
 
     /// Set by the view so watcher-driven refreshes keep the cursor on the same item.

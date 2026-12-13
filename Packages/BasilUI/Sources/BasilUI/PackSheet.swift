@@ -261,7 +261,7 @@ extension MainWindowController {
     /// Rereads panes that show the inside of `archive` (archives are not watched).
     func reloadPanes(showingArchive archive: VFSPath) {
         for pane in [left, right] where pane.model.directory.location.container == archive {
-            pane.model.reload(cursor: pane.cursorPath)
+            pane.model.refresh()
         }
     }
 }

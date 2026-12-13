@@ -168,7 +168,7 @@ extension MainWindowController {
         queued.whenDone = { [weak self] _ in
             guard let self else { return }
             for p in [left, right] where p.model.directory.location == target.location {
-                p.model.reload(cursor: p.cursorPath)
+                p.model.refresh()
             }
         }
     }

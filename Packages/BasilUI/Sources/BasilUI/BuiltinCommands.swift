@@ -35,7 +35,7 @@ enum BuiltinCommands {
             C(id: "pane.parent", title: "Parent Folder", defaultKeys: [K(.backspace), K(.up, .command)]) { _ in pane()?.goToParent() },
             C(id: "pane.reload", title: "Reread", defaultKeys: [K(.function(2))]) { ctx in
                 guard let p = pane() else { return }
-                p.model.reload(cursor: p.cursorPath)
+                p.model.refresh()
                 ctx.announce("Reread")
             },
             C(id: "pane.toggleHidden", title: "Show Hidden Files", defaultKeys: [K(.character("."), [.command, .shift])],

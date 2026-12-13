@@ -345,7 +345,7 @@ extension MainWindowController {
                 pane.model.deselectAll()
                 queued.whenDone = { [weak self] _ in
                     guard let self else { return }
-                    for p in [left, right] { p.model.reload(cursor: p.cursorPath) }
+                    for p in [left, right] { p.model.refresh() }
                 }
             }
             window.beginSheet(sheet) { [weak window] _ in
