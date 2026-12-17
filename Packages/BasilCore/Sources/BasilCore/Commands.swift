@@ -51,7 +51,7 @@ public struct KeyChord: Hashable, Sendable, Codable, CustomStringConvertible {
         if modifiers.contains(.shift) { s += "Shift+" }
         if modifiers.contains(.command) { s += "Cmd+" }
         switch key {
-        case .character(let c): s += c.uppercased()
+        case .character(let c): s += c == "\\" ? "Backslash" : c.uppercased()
         case .function(let n): s += "F\(n)"
         case .numpad(let c): s += "Numpad " + (Self.numpadNames[c] ?? c)
         case .tab: s += "Tab"
@@ -97,7 +97,8 @@ public struct KeyChord: Hashable, Sendable, Codable, CustomStringConvertible {
         let named: [String: Key] = ["tab": .tab, "return": .enter, "enter": .enter, "backspace": .backspace,
                                     "forward delete": .forwardDelete, "delete": .forwardDelete, "space": .space,
                                     "esc": .escape, "escape": .escape, "up": .up, "down": .down, "left": .left,
-                                    "right": .right, "home": .home, "end": .end, "page up": .pageUp, "page down": .pageDown]
+                                    "right": .right, "home": .home, "end": .end, "page up": .pageUp, "page down": .pageDown,
+                                    "backslash": .character("\\")]
         if let key = named[lower] {
             self.init(key, modifiers)
         } else if lower.hasPrefix("f"), let n = Int(lower.dropFirst()), (1...20).contains(n) {

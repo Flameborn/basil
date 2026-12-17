@@ -6,6 +6,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+- Go to Root (Commands, Go To, or Cmd+Backslash like Total Commander's Ctrl+Backslash): goes to the top of whatever the pane shows, a disk, disk image or mounted share, a server connection, or the archive you are in, with the cursor on the folder you came from. It is in the command palette too. To always land at the top when choosing a volume from the Locations menu, turn on "Go to the root when choosing a volume" in Settings, Navigation.
+
 ## 1.1.0 - 2026-12-17
 
 - Only files matching, like Total Commander's "Only files of this type": the copy and move dialogs (F5, F6), Pack (Option+F5) and Create Checksums have a field for masks such as *.txt;*.md (exclusions after |), and Unpack's field now offers the masks used before too. Only matching files are copied, moved, packed or hashed, also from inside selected folders; folders are created only where a matching file goes, and a move removes the source folders it emptied. The field starts empty each time and remembers earlier masks, shared with Select Group.

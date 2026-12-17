@@ -33,6 +33,8 @@ enum BuiltinCommands {
                 return p.packagePath(of: item) != nil
             }) { _ in pane()?.enterCursorFolder() },
             C(id: "pane.parent", title: "Parent Folder", defaultKeys: [K(.backspace), K(.up, .command)]) { _ in pane()?.goToParent() },
+            // TC's Ctrl+Backslash (root of the drive), here for any place: volume, server, archive.
+            C(id: "go.root", title: "Go to Root", defaultKeys: [K(.character("\\"), .command)]) { _ in pane()?.goToRoot() },
             C(id: "pane.reload", title: "Reread", defaultKeys: [K(.function(2))]) { ctx in
                 guard let p = pane() else { return }
                 p.model.refresh()

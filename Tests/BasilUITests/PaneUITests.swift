@@ -994,6 +994,21 @@ final class PaneUITests: XCTestCase {
         XCTAssertEqual(path.value as? String, fixture)
     }
 
+    func testGoToRootGoesToTheTopOfTheVolume() throws {
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
+        let path = app.groups["pane.left.path"]
+        XCTAssertNotEqual(path.value as? String, "/")
+        // The fixture is on the startup disk, so its root is "/".
+        let menuBar = app.menuBars.firstMatch
+        menuBar.menuBarItems["Commands"].click()
+        menuBar.menuItems["Go To"].hover()
+        let item = menuBar.menuItems["Go to Root"]
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.click()
+        XCTAssertTrue(waitFor { (path.value as? String) == "/" }, "\(path.value ?? "")")
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).contains("Users") })
+    }
+
     func testInfoSheet() throws {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
         leftTable.typeText("so")

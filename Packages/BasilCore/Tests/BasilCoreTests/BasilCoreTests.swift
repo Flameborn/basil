@@ -130,6 +130,13 @@ import Testing
         func announce(_ message: String) {}
     }
 
+    @Test func backslashIsNamedInWords() {
+        let chord = KeyChord(.character("\\"), .command)
+        #expect(chord.description == "Cmd+Backslash")
+        #expect(KeyChord(parsing: "Cmd+Backslash") == chord)
+        #expect(KeyChord(parsing: "Cmd+\\") == chord)
+    }
+
     @Test func dispatchesDefaultAndRemappedChords() {
         let registry = CommandRegistry()
         var ran: [String] = []

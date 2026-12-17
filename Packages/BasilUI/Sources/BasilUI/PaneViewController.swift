@@ -548,6 +548,24 @@ final class PaneViewController: NSViewController {
         }
     }
 
+    /// Go to Root (TC's Ctrl+Backslash): the top of the place the pane shows, the first path bar part of
+    /// that place: the volume of a local folder (a disk, disk image or mounted share), the top of
+    /// a server connection, the root of the archive the pane is in. Search results go to the root
+    /// of the folder searched. The cursor lands on the folder leading back, like Backspace.
+    func goToRoot() {
+        var directory = model.directory
+        if let listing = Listings.info(directory.location) { directory = listing.origin }
+        let segments = PathBar.segments(of: directory)
+        guard let index = segments.firstIndex(where: { $0.path.location == directory.location }) else { return }
+        let root = segments[index].path
+        if root == model.directory {
+            delegate?.pane(self, announceImmediately: "Already at the root")
+            return
+        }
+        let cursor = segments.indices.contains(index + 1) ? segments[index + 1].path : cursorPath
+        navigate(to: root, cursor: cursor)
+    }
+
     /// Enter: open directories, enter archives (Total Commander), open other files with their default app.
     func openCursor() {
         guard let item = cursorItem else { return }
