@@ -43,8 +43,8 @@ targets:
       properties:
         CFBundleName: Basil
         CFBundleDisplayName: Basil
-        CFBundleShortVersionString: "1.0.0"
-        CFBundleVersion: "7"
+        CFBundleShortVersionString: "1.1.0"
+        CFBundleVersion: "8"
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: "Copyright 2026 Flameborn. MIT License."
         NSPrincipalClass: NSApplication

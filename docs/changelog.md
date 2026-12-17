@@ -6,6 +6,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-17
+
 - Only files matching, like Total Commander's "Only files of this type": the copy and move dialogs (F5, F6), Pack (Option+F5) and Create Checksums have a field for masks such as *.txt;*.md (exclusions after |), and Unpack's field now offers the masks used before too. Only matching files are copied, moved, packed or hashed, also from inside selected folders; folders are created only where a matching file goes, and a move removes the source folders it emptied. The field starts empty each time and remembers earlier masks, shared with Select Group.
 - An empty target in the copy, move and unpack dialogs means the active pane's folder, as in Total Commander. Copying or moving into the folder the items are already in is refused, and the dialog comes back with what you typed.
 - Read Status Bar (Option+I) cuts off what VoiceOver is saying instead of waiting for it.
