@@ -11,6 +11,7 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Read Status Bar (Option+I) cuts off what VoiceOver is saying instead of waiting for it.
 - Option+Up and Option+Down jump to the first and last item in the panes, like other Mac lists (Home and End still work). Folder History moved from Option+Down to Cmd+Y. ([#10](https://github.com/Flameborn/basil/pull/10), thanks to [@trypsynth](https://github.com/trypsynth))
 - VoiceOver now stops what it is saying for short replies to keys that did nothing, such as "Only one tab" for Cmd+W or Ctrl+Tab, "No items", "Nothing selected" and "No earlier folder". Before, they waited until VoiceOver had finished, for example reading the list after Tab. ([#11](https://github.com/Flameborn/basil/pull/11), thanks to [@trypsynth](https://github.com/trypsynth))
+- Fix: Dropbox, Google Drive and OneDrive accounts that share an email address no longer get mixed up. Connecting a second account with the same email used to show the first account's files; each account is now its own connection, told apart by its account ID. The email is still what Basil shows, with the team or account kind added when two open accounts share it ("you@example.com (Acme)"), and bookmarks made before keep working.
 - Fix: Quicklook no longer restarts audio playback on smb shares. SMB shares indicate that a file change happens every second during quicklook, which in turn results in the cursor jumping back to the top and then back to the played audio file again.
 
 ## 1.0.0 - 2026-12-10
