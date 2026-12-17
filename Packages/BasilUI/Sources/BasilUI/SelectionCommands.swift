@@ -11,6 +11,18 @@ extension MainWindowController {
     private static let includeFoldersKey = "selectGroup.includeFolders"
     private static let maskHistoryLimit = 20
 
+    /// Masks used before, newest first: Select Group, Deselect Group and every "Only files
+    /// matching" field (copy, move, pack, unpack, checksums) share them, like TC.
+    var maskHistory: [String] { defaults.stringArray(forKey: Self.maskHistoryKey) ?? [] }
+
+    /// Puts `mask` first in the shared history (nothing for an empty one).
+    func rememberMask(_ mask: String) {
+        let mask = mask.trimmingCharacters(in: .whitespaces)
+        guard !mask.isEmpty else { return }
+        defaults.set(Array(([mask] + maskHistory.filter { $0 != mask }).prefix(Self.maskHistoryLimit)),
+                     forKey: Self.maskHistoryKey)
+    }
+
     /// Num+ (select) or Num- (deselect): asks for a mask in quick-filter syntax (`*.mp3;*.flac`,
     /// exclusions after `|`), then changes the matching items of the active pane.
     func selectGroup(_ select: Bool) {
@@ -188,8 +200,7 @@ extension MainWindowController {
         guard confirmed, !mask.isEmpty else { return nil }
         let includeFolders = folders.state == .on
         defaults.set(includeFolders, forKey: Self.includeFoldersKey)
-        defaults.set(Array(([mask] + history.filter { $0 != mask }).prefix(Self.maskHistoryLimit)),
-                     forKey: Self.maskHistoryKey)
+        rememberMask(mask)
         return MaskAnswer(mask: mask, includeFolders: includeFolders)
     }
 }

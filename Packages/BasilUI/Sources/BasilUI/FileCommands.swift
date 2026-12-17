@@ -22,13 +22,35 @@ extension MainWindowController {
         Task {
             // A place that takes copies whole (a plugin's upload service) may add controls.
             let shown = await transferOptions(into: other, mode: mode)
-            guard let (text, shownChoices) = await askTransferTarget(in: window, message: "\(verb) \(what) to:",
-                                                                    initial: initial, confirm: verb, choices: shown)
-            else { return }
-            let target = text == initial ? other : await resolveTarget(text, relativeTo: activePane.model.directory)
-            guard let target else { return }
-            guard ensureWritable(target) else { return }
-            var choices = shownChoices
+            var answer = TransferAnswer(text: initial, mask: "", choices: [:])
+            var notice: String?
+            var resolved: VFSPath?
+            // Asked again (with what was typed) while the target can't be used.
+            while resolved == nil {
+                guard let typed = await askTransferTarget(in: window, message: "\(verb) \(what) to:", initial: answer.text,
+                                                          mask: answer.mask, notice: notice, confirm: verb, choices: shown)
+                else { return }
+                answer = typed
+                let text = typed.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                // Empty: the active pane's folder, like TC.
+                let candidate = text.isEmpty ? sourceFolder
+                    : typed.text == initial ? other : await resolveTarget(typed.text, relativeTo: sourceFolder)
+                guard let candidate else { return }
+                if candidate == sourceFolder {
+                    notice = "\(items.count == 1 ? "\(what) is" : "These items are") already in \(sourceFolder.displayName). Type another target folder."
+                    continue
+                }
+                if !typed.mask.isEmpty, let receiver = try? providers.provider(for: candidate.location) as? any ReceivingProvider,
+                   receiver.receives(into: candidate) {
+                    notice = "\(receiver.receiverTitle) takes items whole, so Only files matching can't be used there. Empty it or type another target folder."
+                    continue
+                }
+                resolved = candidate
+            }
+            guard let target = resolved, ensureWritable(target) else { return }
+            rememberMask(answer.mask)
+            let filter = NameFilter.fileMask(answer.mask)
+            var choices = answer.choices
             if target != other {
                 // Typed elsewhere: the controls shown were for the other pane's place.
                 let wanted = await transferOptions(into: target, mode: mode)
@@ -43,14 +65,14 @@ extension MainWindowController {
             }
             let s = settings.settings
             let options = SecureCopyOptions(verifyDestination: s.verifyCopies, unstableRetries: s.unstableSourceRetries,
-                                            secure: s.secureCopy)
+                                            secure: s.secureCopy, fileFilter: filter)
             let sources = items.map(\.path)
             if let archive = target.location.container {
                 // Into an archive: the target must be one of its folders.
                 let kind = try? await providers.provider(for: target.location).item(at: target).kind
                 guard kind == .directory else { return activePane.report("Choose a folder inside \(archive.name) as the target.") }
                 let action = ArchiveUpdateOperation.Action.add(sources: sources, into: target, move: mode == .move)
-                queueArchiveUpdate(action, reloading: [archive])
+                queueArchiveUpdate(action, reloading: [archive], fileFilter: filter)
             } else if mode == .move, let archive = sourceFolder.location.container {
                 queueArchiveUpdate(.moveOut(sources: sources, target: target, options: options), reloading: [archive])
             } else {
@@ -431,10 +453,11 @@ extension MainWindowController {
 
     /// Queues a change inside an archive and rereads the panes showing it when it is done.
     func queueArchiveUpdate(_ action: ArchiveUpdateOperation.Action, reloading archives: [VFSPath],
-                            cursor: VFSPath? = nil, in pane: PaneViewController? = nil) {
+                            cursor: VFSPath? = nil, in pane: PaneViewController? = nil, fileFilter: NameFilter? = nil) {
         let s = settings.settings
         let queued = queue.add(ArchiveUpdateOperation(action, macMetadata: s.packMacMetadata,
-                                                      unstableRetries: s.unstableSourceRetries, registry: providers))
+                                                      unstableRetries: s.unstableSourceRetries, fileFilter: fileFilter,
+                                                      registry: providers))
         queued.whenDone = { [weak self] state in
             for archive in archives { self?.reloadPanes(showingArchive: archive) }
             if state == .finished, let cursor, let pane { pane.model.reload(cursor: cursor) }

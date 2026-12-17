@@ -105,17 +105,18 @@ enum ArchiveSteps {
     /// Turns `sources` into adds below `folder` inside an archive (or the root of a new one).
     /// With `existing`, files that are already in the archive are asked about (Total Commander's
     /// conflict question); skipped ones are left out, renamed ones get a free name.
-    static func adds(for sources: [VFSPath], into folder: String, paths: Bool, existing: ProviderLocation?,
-                     registry: ProviderRegistry, context: OperationContext,
+    static func adds(for sources: [VFSPath], into folder: String, paths: Bool, filter: NameFilter? = nil,
+                     existing: ProviderLocation?, registry: ProviderRegistry, context: OperationContext,
                      conflicts: QueueTransferMonitor?) async throws -> (changes: [ContainerChange], left: [VFSPath]) {
         var duplicates: [VFSPath] = [], used = Set<String>()
         var changes: [ContainerChange] = []
         for source in sources {
             try await context.checkpoint()
             let at = (folder == "/" ? "/" : folder + "/") + source.name
-            changes += try await ContainerChange.adds(for: source, at: at, paths: paths, registry: registry,
+            changes += try await ContainerChange.adds(for: source, at: at, paths: paths, filter: filter, registry: registry,
                                                       duplicates: &duplicates, used: &used)
         }
+        if let filter, changes.isEmpty { context.log("No files match \(filter.text)") }
         for d in duplicates { context.log("Left out \(d.path): the archive already gets a file with that name") }
         guard let existing, let conflicts else { return (changes, duplicates) }
         let archive = try registry.writableProvider(for: existing)
@@ -178,10 +179,46 @@ enum ArchiveSteps {
         }
     }
 
-    static func size(of sources: [VFSPath], _ registry: ProviderRegistry, _ context: OperationContext) async throws -> Int64 {
+    static func size(of sources: [VFSPath], _ registry: ProviderRegistry, _ context: OperationContext,
+                     filter: NameFilter? = nil) async throws -> Int64 {
         var total: Int64 = 0
-        for s in sources { total += (try? await TransferOperation.size(of: s, registry, context)) ?? 0 }
+        for s in sources { total += (try? await TransferOperation.size(of: s, registry, context, filter: filter)) ?? 0 }
         return total
+    }
+
+    /// After a filtered move into an archive: removes the files and links that went in (except
+    /// those listed in `keep` and anything below them), then the folders that went in, deepest
+    /// first, where nothing is left in them. Folders that still hold other files stay.
+    static func removeMoved(_ changes: [ContainerChange], keep: [VFSPath], registry: ProviderRegistry,
+                            errors: ItemErrorPolicy, context: OperationContext) async throws {
+        var folders: [VFSPath] = []
+        var removed = 0
+        for change in changes {
+            guard let source = change.source, !keep.contains(where: { source.hasPrefix($0) }) else { continue }
+            if case .addDirectory = change {
+                folders.append(source)
+                continue
+            }
+            try await context.checkpoint()
+            let provider = try registry.writableProvider(for: source.location)
+            if try await errors.run(source, { try await provider.remove(source) }) { removed += 1 }
+        }
+        if removed > 0 { context.log("Removed \(removed == 1 ? "1 moved file" : "\(removed) moved files")") }
+        for folder in folders.sorted(by: { $0.path.count > $1.path.count }) {
+            let provider = try registry.writableProvider(for: folder.location)
+            do {
+                try await provider.remove(folder)
+                context.log("Removed \(folder.path)")
+            } catch VFSError.directoryNotEmpty {
+                // Files that did not match stay in it.
+            } catch VFSError.posix(let code, _) where code == ENOTEMPTY || code == EEXIST {
+                // The same, as the system says it.
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                context.log("Kept \(folder.path): \(error.localizedDescription)")
+            }
+        }
     }
 
     /// Removes moved sources, except those listed in `keep` and anything below them.
@@ -224,10 +261,14 @@ public struct PackOperation: QueueOperation {
     public let storePaths: Bool
     public let moveSources: Bool
     public let unstableRetries: Int
+    /// "Only files matching": only files and links whose names match are packed (also inside
+    /// folders), and a move removes only those and the folders it emptied. Nil: everything.
+    public let fileFilter: NameFilter?
     let registry: ProviderRegistry
 
     public init(jobs: [Job], options: PackOptions, storePaths: Bool, moveSources: Bool, unstableRetries: Int,
-                registry: ProviderRegistry) {
+                fileFilter: NameFilter? = nil, registry: ProviderRegistry) {
+        self.fileFilter = fileFilter
         self.jobs = jobs
         self.options = options
         self.storePaths = storePaths
@@ -246,9 +287,10 @@ public struct PackOperation: QueueOperation {
         context.items(done: 0, total: jobs.count)
         context.progress(nil, "Counting")
         let errors = ItemErrorPolicy(context: context, action: "pack")
-        let total = try await ArchiveSteps.size(of: jobs.flatMap(\.sources), registry, context)
+        let total = try await ArchiveSteps.size(of: jobs.flatMap(\.sources), registry, context, filter: fileFilter)
         let monitor = QueueWriteMonitor(context: context, errors: errors, totalBytes: total)
         let conflicts = QueueTransferMonitor(context: context, registry: registry, totalBytes: 0, errors: errors)
+        var packed = 0
         for (n, job) in jobs.enumerated() {
             try await context.checkpoint()
             monitor.setLabel("\(n + 1) of \(jobs.count), \(job.archive.name)")
@@ -261,23 +303,36 @@ public struct PackOperation: QueueOperation {
                 }
                 if let refusal = writer.updateRefusal(for: job.archive, registry: registry) { throw VFSError.unsupported(refusal) }
                 let (changes, left) = try await ArchiveSteps.adds(for: job.sources, into: "/", paths: storePaths,
-                                                                  existing: root.location, registry: registry,
-                                                                  context: context, conflicts: conflicts)
+                                                                  filter: fileFilter, existing: root.location,
+                                                                  registry: registry, context: context, conflicts: conflicts)
+                if fileFilter != nil, changes.isEmpty {
+                    context.log("Nothing added to \(job.archive.name)")
+                    continue
+                }
                 let (_, unstable) = try await ArchiveSteps.writeStable(retries: unstableRetries, context: context) {
                     try await writer.update(job.archive, changes: changes, macMetadata: options.macMetadata,
                                             registry: registry, monitor: monitor)
                 }
                 context.log("Added to \(job.archive.path)")
-                if moveSources {
+                if moveSources, fileFilter != nil {
+                    try await ArchiveSteps.removeMoved(changes, keep: unstable + left, registry: registry,
+                                                       errors: errors, context: context)
+                } else if moveSources {
                     try await ArchiveSteps.removeSources(job.sources, keep: unstable + left + skippedSources(changes, job),
                                                          registry: registry, errors: errors, context: context)
                 }
+                packed += 1
             } else {
                 guard let writer = registry.containerWriter(forFormat: options.format) else {
                     throw VFSError.unsupported("packing as \(options.format)")
                 }
-                let (changes, left) = try await ArchiveSteps.adds(for: job.sources, into: "/", paths: storePaths, existing: nil,
-                                                                  registry: registry, context: context, conflicts: nil)
+                let (changes, left) = try await ArchiveSteps.adds(for: job.sources, into: "/", paths: storePaths,
+                                                                  filter: fileFilter, existing: nil, registry: registry,
+                                                                  context: context, conflicts: nil)
+                if fileFilter != nil, changes.isEmpty {
+                    context.log("\(job.archive.name) not created: nothing in it would match")
+                    continue
+                }
                 var replacing = false
                 let (result, unstable) = try await ArchiveSteps.writeStable(retries: unstableRetries, context: context) {
                     defer { replacing = true } // a retry replaces the first attempt's archive
@@ -285,14 +340,25 @@ public struct PackOperation: QueueOperation {
                                                    registry: registry, monitor: monitor)
                 }
                 context.log("Created \(job.archive.path)")
-                if moveSources {
+                if moveSources, fileFilter != nil {
+                    try await ArchiveSteps.removeMoved(changes, keep: unstable + left + result.skipped, registry: registry,
+                                                       errors: errors, context: context)
+                } else if moveSources {
                     try await ArchiveSteps.removeSources(job.sources, keep: unstable + left + result.skipped,
                                                          registry: registry, errors: errors, context: context)
                 }
+                packed += 1
             }
             context.items(done: n + 1, total: jobs.count)
         }
-        context.progress(1, jobs.count == 1 ? "Packed" : "\(jobs.count) archives packed")
+        if let fileFilter, packed == 0 { throw NothingMatches(mask: fileFilter.text) }
+        context.progress(1, jobs.count == 1 ? "Packed" : "\(packed) archives packed")
+    }
+
+    /// A filtered pack where no file matched: no archive was made or changed.
+    public struct NothingMatches: LocalizedError, Equatable {
+        public let mask: String
+        public var errorDescription: String? { "No files match \(mask)" }
     }
 
     /// Sources not covered by any change (all skipped in the conflict question).
@@ -320,9 +386,14 @@ public struct ArchiveUpdateOperation: QueueOperation {
     public let action: Action
     public let macMetadata: Bool
     public let unstableRetries: Int
+    /// "Only files matching" of F5 / F6 into an archive (`.add`); F6 out of one (`.moveOut`)
+    /// takes it from its copy options.
+    public let fileFilter: NameFilter?
     let registry: ProviderRegistry
 
-    public init(_ action: Action, macMetadata: Bool, unstableRetries: Int, registry: ProviderRegistry) {
+    public init(_ action: Action, macMetadata: Bool, unstableRetries: Int, fileFilter: NameFilter? = nil,
+                registry: ProviderRegistry) {
+        self.fileFilter = fileFilter
         self.action = action
         self.macMetadata = macMetadata
         self.unstableRetries = unstableRetries
@@ -365,6 +436,27 @@ public struct ArchiveUpdateOperation: QueueOperation {
         }
     }
 
+    /// The archive entries a filtered F6 out of an archive moved: matching files and links, and
+    /// folders whose every item moved (such a folder is deleted whole). `whole`: all of `path` moved.
+    static func movedOut(_ path: VFSPath, filter: NameFilter, provider: any FileSystemProvider,
+                         context: OperationContext) async throws -> (paths: [String], whole: Bool) {
+        try await context.checkpoint()
+        let item = try await provider.item(at: path)
+        guard item.kind == .directory else {
+            return filter.matches(item.name) ? ([path.path], true) : ([], false)
+        }
+        var children: [FileItem] = []
+        for try await batch in provider.list(path) { children += batch }
+        var paths: [String] = []
+        var whole = !children.isEmpty
+        for child in children {
+            let inner = try await movedOut(child.path, filter: filter, provider: provider, context: context)
+            paths += inner.paths
+            if !inner.whole { whole = false }
+        }
+        return whole ? ([path.path], true) : (paths, false)
+    }
+
     public func run(_ context: OperationContext) async throws {
         guard let container, let location = locationOfChanges,
               let writer = registry.containerWriter(for: location) else {
@@ -379,16 +471,21 @@ public struct ArchiveUpdateOperation: QueueOperation {
         case .add(let sources, let into, let move):
             context.items(done: 0, total: sources.count)
             context.progress(nil, "Counting")
-            let total = try await ArchiveSteps.size(of: sources, registry, context) + archiveSize
+            let total = try await ArchiveSteps.size(of: sources, registry, context, filter: fileFilter) + archiveSize
             let monitor = QueueWriteMonitor(context: context, errors: errors, totalBytes: total)
             let conflicts = QueueTransferMonitor(context: context, registry: registry, totalBytes: 0, errors: errors)
-            let (changes, left) = try await ArchiveSteps.adds(for: sources, into: into.path, paths: true, existing: location,
-                                                              registry: registry, context: context, conflicts: conflicts)
+            let (changes, left) = try await ArchiveSteps.adds(for: sources, into: into.path, paths: true, filter: fileFilter,
+                                                              existing: location, registry: registry, context: context,
+                                                              conflicts: conflicts)
+            guard !changes.isEmpty else { return }
             monitor.setLabel(container.name)
             let (result, unstable) = try await ArchiveSteps.writeStable(retries: unstableRetries, context: context) {
                 try await writer.update(container, changes: changes, macMetadata: macMetadata, registry: registry, monitor: monitor)
             }
-            if move {
+            if move, fileFilter != nil {
+                try await ArchiveSteps.removeMoved(changes, keep: unstable + left + result.skipped, registry: registry,
+                                                   errors: errors, context: context)
+            } else if move {
                 let covered = Set(changes.compactMap(\.source))
                 let untouched = sources.filter { s in !covered.contains { $0.hasPrefix(s) } }
                 try await ArchiveSteps.removeSources(sources, keep: unstable + left + result.skipped + untouched,
@@ -398,10 +495,19 @@ public struct ArchiveUpdateOperation: QueueOperation {
         case .moveOut(let sources, let target, let options):
             let copy = TransferOperation(mode: .copy, sources: sources, target: target, registry: registry, options: options)
             let complete = try await copy.transferAll(context)
-            guard !complete.isEmpty else { return }
+            var deletes = complete.map(\.path)
+            if let filter = options.fileFilter {
+                // Only what matched went out, and the folders it emptied.
+                deletes = []
+                for source in complete {
+                    let provider = try registry.provider(for: source.location)
+                    deletes += try await Self.movedOut(source, filter: filter, provider: provider, context: context).paths
+                }
+            }
+            guard !deletes.isEmpty else { return }
             context.progress(nil, "Removing from \(container.name)")
             let monitor = QueueWriteMonitor(context: context, errors: errors, totalBytes: archiveSize)
-            _ = try await writer.update(container, changes: complete.map { .delete($0.path) }, macMetadata: macMetadata,
+            _ = try await writer.update(container, changes: deletes.map { .delete($0) }, macMetadata: macMetadata,
                                         registry: registry, monitor: monitor)
             for s in sources where !complete.contains(s) { context.log("Kept \(s.name) in the archive: it was not copied completely") }
         case .delete(let paths):

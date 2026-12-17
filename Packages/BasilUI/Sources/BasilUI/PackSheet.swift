@@ -23,6 +23,9 @@ final class PackModel {
     var showPassword = false
     var encryptNames = false
     var rememberPassword = false
+    /// "Only files matching", empty each time (every file).
+    var mask = ""
+    var maskHistory: [String] = []
     /// Whether any item is a folder (a single compressed file can't hold one).
     let hasFolders: Bool
     let itemCount: Int
@@ -82,6 +85,7 @@ struct PackView: View {
                 TextField("Archive", text: $model.archivePath)
                     .accessibilityLabel("Archive")
                     .focused($nameFocused)
+                MaskField(text: $model.mask, history: model.maskHistory)
                 Picker("Format", selection: $model.formatID) {
                     ForEach(model.formats) { Text($0.name).tag($0.id) }
                 }
@@ -140,7 +144,9 @@ struct PackView: View {
                         .foregroundStyle(Theme.secondaryTextColor)
                 }
                 if model.moveToArchive {
-                    Text("The items are deleted once the archive is written and checked.")
+                    Text(model.mask.trimmingCharacters(in: .whitespaces).isEmpty
+                         ? "The items are deleted once the archive is written and checked."
+                         : "The files packed are deleted once the archive is written and checked, and folders left empty by that.")
                         .font(.callout)
                         .foregroundStyle(Theme.secondaryTextColor)
                 }
@@ -191,6 +197,7 @@ extension MainWindowController {
         model.testAfterPacking = s.packTestAfter
         model.solid = s.packSolid
         model.encryptNames = s.packEncryptNames
+        model.maskHistory = maskHistory
         let hosting = NSHostingController(rootView: PackView(model: model))
         hosting.sizingOptions = [.preferredContentSize]
         hosting.view.setAccessibilityLabel("Pack \(what)")
@@ -239,9 +246,10 @@ extension MainWindowController {
                                   encryptNames: model.encryptNames && model.format?.nameEncryption == true)
         let remember = model.rememberPassword
         let moveSources = model.moveToArchive && model.format?.storesContents != false
+        rememberMask(model.mask)
         let queued = queue.add(PackOperation(jobs: jobs, options: options, storePaths: model.storePaths,
                                              moveSources: moveSources, unstableRetries: s.unstableSourceRetries,
-                                             registry: providers))
+                                             fileFilter: NameFilter.fileMask(model.mask), registry: providers))
         pane.model.deselectAll()
         let test = model.testAfterPacking
         queued.whenDone = { [weak self] state in

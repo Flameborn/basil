@@ -14,14 +14,24 @@ final class TransferOptionControls {
 
     static let width: CGFloat = 420
 
-    /// `field`, when given, goes at the top (the target folder); the options follow.
-    init(options: [RemoteOption], field: NSTextField?) {
+    /// `field`, when given, goes at the top (the target folder), then `mask` ("Only files
+    /// matching") with its visible title; the options follow.
+    init(options: [RemoteOption], field: NSTextField?, mask: NSComboBox? = nil) {
         self.options = options
         let width = Self.width
         // Each row: view, width, height, space above. Texts are only as wide as they are (the
         // accessibility audit samples the whole frame for contrast).
         var rows: [(view: NSView, width: CGFloat, height: CGFloat, space: CGFloat)] = []
         if let field { rows.append((field, width, 24, 0)) }
+        if let mask {
+            // The combo box is named after it, so VoiceOver reads the title once.
+            let label = NSTextField(labelWithString: "Only files matching:")
+            label.textColor = Theme.text
+            label.setAccessibilityElement(false)
+            label.cell?.setAccessibilityElement(false)
+            rows.append((label, min(width, ceil(label.fittingSize.width)), 17, rows.isEmpty ? 0 : 12))
+            rows.append((mask, width, 26, 4))
+        }
         for option in options {
             switch option.kind {
             case .choice(let choices, let initial):
@@ -101,23 +111,45 @@ extension MainWindowController {
         }
     }
 
-    /// The F5 / F6 dialog: the target field, plus the controls of the place it starts at.
-    /// Returns the text typed and the values chosen, or nil when cancelled.
-    func askTransferTarget(in window: NSWindow, message: String, initial: String, confirm: String,
-                           choices wanted: TransferChoices) async -> (text: String, choices: [String: String])? {
+    /// What the F5 / F6 dialog returns.
+    struct TransferAnswer {
+        var text: String
+        /// "Only files matching" as typed (empty: every file).
+        var mask: String
+        var choices: [String: String]
+    }
+
+    /// An "Only files matching" combo box: empty (every file), with the shared mask history.
+    func makeMaskComboBox(_ text: String = "") -> NSComboBox {
+        let combo = NSComboBox(frame: .zero)
+        combo.addItems(withObjectValues: maskHistory)
+        combo.stringValue = text
+        combo.completes = true
+        combo.placeholderString = "All files"
+        combo.setAccessibilityLabel("Only files matching")
+        combo.toolTip = "Patterns such as *.txt;*.md, exclusions after |. Empty for all files."
+        return combo
+    }
+
+    /// The F5 / F6 dialog: the target field (empty means the active pane's folder), "Only files
+    /// matching", plus the controls of the place it starts at. `notice` says why the dialog came
+    /// back. Returns what was typed and chosen, or nil when cancelled.
+    func askTransferTarget(in window: NSWindow, message: String, initial: String, mask: String = "", notice: String? = nil,
+                           confirm: String, choices wanted: TransferChoices) async -> TransferAnswer? {
         let options = wanted.options
-        guard !options.isEmpty else {
-            return await askText(in: window, message: message, initial: initial, confirm: confirm,
-                                 fieldLabel: "Target folder").map { ($0, [:]) }
-        }
         let alert = NSAlert()
         alert.messageText = message
-        alert.informativeText = "Choices for \(wanted.place):"
+        var info: [String] = []
+        if let notice { info.append(notice) }
+        if !options.isEmpty { info.append("Choices for \(wanted.place):") }
+        alert.informativeText = info.joined(separator: "\n\n")
         alert.addButton(withTitle: confirm)
         alert.addButton(withTitle: "Cancel")
         let field = NSTextField(string: initial)
         field.setAccessibilityLabel("Target folder")
-        let controls = TransferOptionControls(options: options, field: field)
+        field.placeholderString = "This pane's folder"
+        let combo = makeMaskComboBox(mask)
+        let controls = TransferOptionControls(options: options, field: field, mask: combo)
         alert.accessoryView = controls.view
         alert.window.initialFirstResponder = field
         let confirmed: Bool = await withCheckedContinuation { continuation in
@@ -126,7 +158,9 @@ extension MainWindowController {
             }
             alert.window.makeFirstResponder(field)
         }
-        return confirmed ? (field.stringValue, controls.choices) : nil
+        guard confirmed else { return nil }
+        return TransferAnswer(text: field.stringValue, mask: combo.stringValue.trimmingCharacters(in: .whitespaces),
+                              choices: controls.choices)
     }
 
     /// Asks only for the controls, when the target typed is another place than the one the

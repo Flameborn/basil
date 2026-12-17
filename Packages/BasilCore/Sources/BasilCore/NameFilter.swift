@@ -46,6 +46,14 @@ public struct NameFilter: Sendable {
         excludes = parts.count > 1 ? Self.parsePatterns(String(parts[1])) : []
     }
 
+    /// The mask of an "Only files matching" field (copy, move, pack, unpack, checksums): nil
+    /// when it takes every file (empty, "*" or "*.*").
+    public static func fileMask(_ text: String) -> NameFilter? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty || trimmed == "*" || trimmed == "*.*" { return nil }
+        return try? NameFilter(trimmed)
+    }
+
     public func matches(_ name: String) -> Bool {
         if let regex {
             let range = NSRange(name.startIndex..., in: name)

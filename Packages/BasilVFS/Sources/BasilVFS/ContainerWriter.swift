@@ -197,24 +197,27 @@ extension ProviderRegistry {
 extension ContainerChange {
     /// The adds for `source` (a file, symlink or whole folder) placed at `at` inside a container.
     /// Without `paths`, files from subfolders are stored by name only (no folder entries); a later
-    /// file with a name already used is left out and reported in `duplicates`.
-    public static func adds(for source: VFSPath, at: String, paths: Bool = true, registry: ProviderRegistry,
+    /// file with a name already used is left out and reported in `duplicates`. With `filter`, only
+    /// files and links whose names match are added, and only folders that get one of them.
+    public static func adds(for source: VFSPath, at: String, paths: Bool = true, filter: NameFilter? = nil,
+                            registry: ProviderRegistry,
                             duplicates: inout [VFSPath], used: inout Set<String>) async throws -> [ContainerChange] {
         let provider = try registry.provider(for: source.location)
         let item = try await provider.item(at: source)
+        if let filter, item.kind != .directory, !filter.matches(item.name) { return [] }
         switch item.kind {
         case .directory:
             var result: [ContainerChange] = []
-            if paths {
-                result.append(.addDirectory(source: source, at: at))
-                used.insert(at)
-            }
             var children: [FileItem] = []
             for try await batch in provider.list(source) { children += batch }
             for child in children {
                 let childAt = paths ? (at == "/" ? "/" : at + "/") + child.name : "/" + child.name
-                result += try await adds(for: child.path, at: childAt, paths: paths, registry: registry,
+                result += try await adds(for: child.path, at: childAt, paths: paths, filter: filter, registry: registry,
                                          duplicates: &duplicates, used: &used)
+            }
+            if paths, filter == nil || !result.isEmpty {
+                result.insert(.addDirectory(source: source, at: at), at: 0)
+                used.insert(at)
             }
             return result
         case .symlink:

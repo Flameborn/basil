@@ -44,6 +44,17 @@ final class PaneUITests: XCTestCase {
         XCTAssertTrue(waitFor { (field.value(forKey: "hasKeyboardFocus") as? Bool) == true }, sheet.debugDescription)
     }
 
+    /// Tabs out of the sheet's text fields, secure fields and combo boxes: a field being edited
+    /// makes the accessibility audit report "Parent/Child mismatch" (the AppKit field editor).
+    func leaveTextFields(in sheet: XCUIElement) {
+        func editing() -> Bool {
+            (sheet.textFields.allElementsBoundByIndex + sheet.secureTextFields.allElementsBoundByIndex
+                + sheet.comboBoxes.allElementsBoundByIndex)
+                .contains { ($0.value(forKey: "hasKeyboardFocus") as? Bool) == true }
+        }
+        for _ in 0..<6 where editing() { app.typeKey(.tab, modifierFlags: []) }
+    }
+
 
     func testWindowTitleFollowsActivePaneFolder() {
         XCTAssertTrue(leftTable.waitForExistence(timeout: 5))
@@ -1339,6 +1350,47 @@ final class PaneUITests: XCTestCase {
         }
     }
 
+    /// F5 with an empty target refuses the pane's own folder and asks again; "Only files matching"
+    /// copies only the matching files, and a selected folder without any is not made.
+    func testCopyWithOnlyFilesMatching() throws {
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
+        leftTable.typeKey("a", modifierFlags: .command)          // everything ...
+        leftTable.typeKey(.downArrow, modifierFlags: [])
+        leftTable.typeKey(.space, modifierFlags: [])             // ... but Beta, the target
+        leftTable.typeKey(.F5, modifierFlags: [])
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3))
+        waitForFieldFocus(in: sheet)
+        let field = sheet.textFields["Target folder"]
+        let beta = field.value as? String ?? ""
+        XCTAssertTrue(beta.hasSuffix("/Beta"), beta)
+        let mask = sheet.comboBoxes["Only files matching"]
+        XCTAssertTrue(mask.exists, sheet.debugDescription)
+        XCTAssertEqual(mask.value as? String ?? "", "")
+
+        field.typeKey("a", modifierFlags: .command)
+        field.typeKey(.delete, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        // Empty is this pane's folder, where the items already are: asked again.
+        let notice = sheet.staticTexts.containing(NSPredicate(format: "value CONTAINS 'already in'")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 3), sheet.debugDescription)
+        waitForFieldFocus(in: sheet)
+        app.typeText(beta)
+        mask.click()
+        mask.typeText("*.mp3;*.flac")
+        app.typeKey(.tab, modifierFlags: [])
+        try auditSheet(sheet, "copy with mask")
+        sheet.buttons["Copy"].click()
+        if !waitFor({ self.names(in: self.rightTable) == ["song.mp3", "track.flac"] }) {
+            let sheetText = app.sheets.firstMatch.exists ? app.sheets.firstMatch.debugDescription : "no sheet"
+            leftTable.typeKey("j", modifierFlags: [.command, .shift])
+            let query = app.descendants(matching: .any).matching(identifier: "queue.row")
+            _ = waitFor { query.allElementsBoundByIndex.allSatisfy { !$0.label.isEmpty } }
+            let rows = query.allElementsBoundByIndex.map { ($0.value as? String) ?? $0.label }
+            XCTFail("right=\(names(in: rightTable)) left=\(names(in: leftTable)) queue=\(rows) sheet=\(sheetText)")
+        }
+    }
+
     /// F7 new folder, F5 copy, Shift+F6 rename, Shift+F8 delete, each through its dialog and the queue.
     func testFileOperationsWithKeyboard() throws {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
@@ -2230,7 +2282,9 @@ final class PaneUITests: XCTestCase {
         XCTAssertTrue(waitFor { (field.value as? String)?.hasSuffix("/Beta/song.zip") == true }, "\(field.value ?? "")")
         XCTAssertTrue(sheet.popUpButtons["Format"].exists, sheet.debugDescription)
         XCTAssertTrue(sheet.checkBoxes["Move to archive"].exists || sheet.switches["Move to archive"].exists, sheet.debugDescription)
-        app.typeKey(.tab, modifierFlags: [])   // out of the text field before auditing
+        let mask = sheet.comboBoxes["Only files matching"]
+        XCTAssertTrue(mask.exists, sheet.debugDescription)
+        leaveTextFields(in: sheet)   // out of Archive and Only files matching before auditing
         try audit(app) { issue in
             if issue.auditType == .action, let element = issue.element,
                element.elementType == .popUpButton || !element.isEnabled {
@@ -2293,7 +2347,8 @@ final class PaneUITests: XCTestCase {
         toggle("Encrypt file names").clickToggle()
         // Out of every text field before auditing (an edited field reports Parent/Child mismatch).
         func editing() -> Bool {
-            (sheet.textFields.allElementsBoundByIndex + sheet.secureTextFields.allElementsBoundByIndex)
+            (sheet.textFields.allElementsBoundByIndex + sheet.secureTextFields.allElementsBoundByIndex
+                + sheet.comboBoxes.allElementsBoundByIndex)
                 .contains { ($0.value(forKey: "hasKeyboardFocus") as? Bool) == true }
         }
         for _ in 0..<8 where editing() { app.typeKey(.tab, modifierFlags: []) }
@@ -2358,7 +2413,7 @@ final class PaneUITests: XCTestCase {
         let field = sheet.textFields["Archive"]
         XCTAssertTrue(waitFor { (field.value as? String)?.hasSuffix("/Beta/Alpha.lst") == true }, "\(field.value ?? "")")
         XCTAssertFalse(toggle("Move to archive", in: sheet).exists)
-        app.typeKey(.tab, modifierFlags: [])
+        leaveTextFields(in: sheet)
         try auditSheet(sheet, "pack lst")
         sheet.buttons["Pack"].click()
         XCTAssertTrue(waitFor { self.names(in: self.rightTable) == ["Alpha.lst"] }, "\(names(in: rightTable))")
@@ -2397,7 +2452,7 @@ final class PaneUITests: XCTestCase {
         XCTAssertTrue(toggle("Unpack folder paths", in: sheet).exists)
         XCTAssertTrue(toggle("Delete archive after unpacking", in: sheet).exists)
         XCTAssertTrue(sheet.popUpButtons["How to delete"].exists)
-        XCTAssertTrue(sheet.textFields["Only files matching"].exists)
+        XCTAssertTrue(sheet.comboBoxes["Only files matching"].exists, sheet.debugDescription)
         app.typeKey(.tab, modifierFlags: [])
         try auditSheet(sheet, "unpack")
         sheet.buttons["Unpack"].click()

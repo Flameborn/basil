@@ -173,9 +173,7 @@ public struct UnpackOperation: QueueOperation {
     }
 
     static func filter(_ mask: String) throws -> NameFilter? {
-        let trimmed = mask.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty || trimmed == "*" || trimmed == "*.*" { return nil }
-        return try NameFilter(trimmed)
+        NameFilter.fileMask(mask)
     }
 
     private func plan(_ archive: VFSPath, filter: NameFilter?, dst: any WritableProvider, more: Bool,

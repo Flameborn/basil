@@ -43,10 +43,13 @@ public struct CreateChecksumsOperation: QueueOperation {
     public let directory: VFSPath
     public let algorithm: ChecksumAlgorithm
     public let output: Output
+    /// "Only files matching": only files whose names match are hashed (also inside folders).
+    public let fileFilter: NameFilter?
     let registry: ProviderRegistry
 
     public init(items: [FileItem], directory: VFSPath, algorithm: ChecksumAlgorithm, output: Output,
-                registry: ProviderRegistry) {
+                fileFilter: NameFilter? = nil, registry: ProviderRegistry) {
+        self.fileFilter = fileFilter
         self.items = items
         self.directory = directory
         self.algorithm = algorithm
@@ -68,6 +71,7 @@ public struct CreateChecksumsOperation: QueueOperation {
         var files: [(path: VFSPath, name: String, size: Int64)] = []
         for item in items { try await collect(item, relative: item.name, into: &files, provider: provider, context: context) }
         if case .single(let target) = output { files.removeAll { $0.path == target } }
+        if let fileFilter, files.isEmpty { throw ChecksumProblems.nothingMatches(fileFilter.text) }
 
         let totalBytes = max(files.reduce(0) { $0 + $1.size }, 1)
         var done: Int64 = 0
@@ -112,6 +116,7 @@ public struct CreateChecksumsOperation: QueueOperation {
         switch item.kind {
         case .file, .symlink(target: .file):
             guard !item.name.hasPrefix(".basil-partial-") else { return }
+            if let fileFilter, !fileFilter.matches(item.name) { return }
             files.append((item.path, relative, item.size ?? 0))
         case .directory:
             var children: [FileItem] = []
@@ -146,12 +151,15 @@ public enum ChecksumProblems: LocalizedError, Equatable {
     /// failed of total files did not match or could not be read.
     case mismatched(failed: Int, total: Int)
     case notAChecksumFile(String)
+    /// "Only files matching" left nothing to hash.
+    case nothingMatches(String)
 
     public var errorDescription: String? {
         switch self {
         case .unreadable(let n): n == 1 ? "1 file could not be read" : "\(n) files could not be read"
         case .mismatched(let failed, let total): "\(failed) of \(total) \(total == 1 ? "file" : "files") failed"
         case .notAChecksumFile(let name): "\(name) has no checksums Basil can read"
+        case .nothingMatches(let mask): "No files match \(mask)"
         }
     }
 }

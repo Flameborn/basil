@@ -118,14 +118,20 @@ public struct SecureCopyOptions: Sendable {
     public var replaceExisting = false
     /// Secure mode (source-change detection, partial file, F_FULLFSYNC). Off means Total Commander style.
     public var secure = true
+    /// "Only files matching" of the F5 / F6 dialog: files and links whose names do not match are
+    /// left out, also inside folders; folders are made only when a matching item goes into
+    /// them, and a move removes only the source folders it emptied. Nil: everything.
+    public var fileFilter: NameFilter?
 
     public init(verifyDestination: Bool = false, unstableRetries: Int = 3,
-                retryDelay: Duration = .milliseconds(500), replaceExisting: Bool = false, secure: Bool = true) {
+                retryDelay: Duration = .milliseconds(500), replaceExisting: Bool = false, secure: Bool = true,
+                fileFilter: NameFilter? = nil) {
         self.verifyDestination = verifyDestination
         self.unstableRetries = unstableRetries
         self.retryDelay = retryDelay
         self.replaceExisting = replaceExisting
         self.secure = secure
+        self.fileFilter = fileFilter
     }
 }
 
@@ -180,6 +186,8 @@ public struct TransferSummary: Sendable {
     /// Finder metadata files (.DS_Store, "._name") the destination refused to hold, left out
     /// without asking. A move removes their sources anyway.
     public var metadataLeftOut: [VFSPath] = []
+    /// Files and links left out because their names do not match `SecureCopyOptions.fileFilter`.
+    public var leftOut = 0
     public var bytesRewritten: Int64 = 0
 
     public init() {}
@@ -244,7 +252,20 @@ public struct SecureCopyEngine: Sendable {
         if fp.kind == .directory, destination.hasPrefix(source) { throw CopyError.intoItself(source) }
 
         var summary = TransferSummary()
-        if mode == .move, hooks.allowed.contains(.rename), try await canRename(source, to: destination, src, dst) {
+        let filter = options.fileFilter
+        // With a filter, folders are walked (never moved whole) and items are checked by name.
+        let pending = filter != nil ? PendingFolders() : nil
+        var followsFolderLink = false
+        if mode == .copy, fp.kind == .symlink, src.copiesFolderLinksAsFolders,
+           case .symlink(target: .directory) = try await src.item(at: source).kind {
+            followsFolderLink = true
+        }
+        if let filter, fp.kind != .directory, !followsFolderLink, !filter.matches(source.name) {
+            summary.leftOut += 1
+            return summary
+        }
+        if mode == .move, filter == nil || fp.kind != .directory, hooks.allowed.contains(.rename),
+           try await canRename(source, to: destination, src, dst) {
             do {
                 try await dst.rename(source, to: destination, replacing: options.replaceExisting && fp.kind != .directory)
                 monitor.log("Moved \(source.name) by renaming")
@@ -267,21 +288,65 @@ public struct SecureCopyEngine: Sendable {
                 // file transfer below asks how to resolve the conflict.
             }
         }
-        if mode == .copy, fp.kind == .symlink, src.copiesFolderLinksAsFolders,
-           case .symlink(target: .directory) = try await src.item(at: source).kind {
+        if followsFolderLink {
             // F5 on a folder shortcut: the folder it leads to, under the shortcut's name.
             monitor.log("Copying the folder \(source.name) leads to")
-            try await copyDirectory(source, to: destination, mode: mode, src, dst, &summary)
+            try await copyDirectory(source, to: destination, mode: mode, src, dst, pending, &summary)
             return summary
         }
-        try await transferItem(source, fp, to: destination, mode: mode, src, dst, &summary)
+        try await transferItem(source, fp, to: destination, mode: mode, src, dst, pending, &summary)
         return summary
     }
 
+    /// The folders of a filtered transfer that are not made yet: each is made (with the ones
+    /// above it) only when a matching item is about to go into it.
+    private final class PendingFolders {
+        struct Entry {
+            let source: VFSPath
+            let destination: VFSPath
+            var made = false
+            var failed = false
+        }
+        var entries: [Entry] = []
+    }
+
+    /// Makes the pending folders, outermost first. False when one could not be made (the
+    /// failure is asked about once and listed).
+    private func makePending(_ pending: PendingFolders, _ dst: any WritableProvider,
+                             _ summary: inout TransferSummary) async throws -> Bool {
+        for index in pending.entries.indices where !pending.entries[index].made {
+            if pending.entries[index].failed { return false }
+            let entry = pending.entries[index]
+            let made: Void? = try await attempt(entry.source) {
+                do {
+                    try await dst.makeDirectory(entry.destination)
+                } catch VFSError.alreadyExists {
+                    guard try await dst.fingerprint(of: entry.destination).kind == .directory else {
+                        throw VFSError.alreadyExists(entry.destination)
+                    }
+                }
+            }
+            guard made != nil else {
+                pending.entries[index].failed = true
+                summary.failed.append(entry.source)
+                return false
+            }
+            pending.entries[index].made = true
+        }
+        return true
+    }
+
     private func transferItem(_ source: VFSPath, _ fp: FileFingerprint, to destination: VFSPath, mode: TransferMode,
-                              _ src: any WritableProvider, _ dst: any WritableProvider,
+                              _ src: any WritableProvider, _ dst: any WritableProvider, _ pending: PendingFolders?,
                               _ summary: inout TransferSummary) async throws {
         try await monitor.checkpoint()
+        if let filter = options.fileFilter, fp.kind == .file || fp.kind == .symlink {
+            guard filter.matches(source.name) else {
+                summary.leftOut += 1
+                return
+            }
+            if let pending, try await !makePending(pending, dst, &summary) { return }
+        }
         switch fp.kind {
         case .file:
             guard let step = try await attempt(source, { () async throws -> FileStep in
@@ -323,7 +388,7 @@ public struct SecureCopyEngine: Sendable {
                 summary.failed.append(source)
             }
         case .directory:
-            try await copyDirectory(source, to: destination, mode: mode, src, dst, &summary)
+            try await copyDirectory(source, to: destination, mode: mode, src, dst, pending, &summary)
         case .other:
             if try await attempt(source, { throw CopyError.unsupportedItem(source) }) == nil {
                 summary.failed.append(source)
@@ -379,8 +444,11 @@ public struct SecureCopyEngine: Sendable {
     }
 
     private func copyDirectory(_ source: VFSPath, to destination: VFSPath, mode: TransferMode,
-                               _ src: any WritableProvider, _ dst: any WritableProvider,
+                               _ src: any WritableProvider, _ dst: any WritableProvider, _ pending: PendingFolders?,
                                _ summary: inout TransferSummary) async throws {
+        if let pending {
+            return try await copyFilteredDirectory(source, to: destination, mode: mode, src, dst, pending, &summary)
+        }
         let made: Void? = try await attempt(source) {
             do {
                 try await dst.makeDirectory(destination)
@@ -400,8 +468,41 @@ public struct SecureCopyEngine: Sendable {
                 summary.failed.append(child.path)
                 continue
             }
-            try await transferItem(child.path, fp, to: destination.appending(child.name), mode: mode, src, dst, &summary)
+            try await transferItem(child.path, fp, to: destination.appending(child.name), mode: mode, src, dst, nil, &summary)
         }
+        try await finishDirectory(source, to: destination, mode: mode, filtered: false, src, dst, &summary)
+    }
+
+    /// A folder of a filtered transfer: made only once a matching item goes into it (see
+    /// `PendingFolders`); one with nothing matching is neither made nor, on a move, removed.
+    private func copyFilteredDirectory(_ source: VFSPath, to destination: VFSPath, mode: TransferMode,
+                                       _ src: any WritableProvider, _ dst: any WritableProvider, _ pending: PendingFolders,
+                                       _ summary: inout TransferSummary) async throws {
+        guard let children = try await attempt(source, {
+            var children: [FileItem] = []
+            for try await batch in src.list(source) { children += batch }
+            return children
+        }) else { return summary.failed.append(source) }
+        pending.entries.append(.init(source: source, destination: destination))
+        let depth = pending.entries.count - 1
+        for child in children {
+            guard let fp = try await attempt(child.path, { try await src.fingerprint(of: child.path) }) else {
+                summary.failed.append(child.path)
+                continue
+            }
+            try await transferItem(child.path, fp, to: destination.appending(child.name), mode: mode, src, dst, pending, &summary)
+        }
+        let entry = pending.entries[depth]
+        pending.entries.removeSubrange(depth...)
+        guard entry.made else { return }
+        try await finishDirectory(source, to: destination, mode: mode, filtered: true, src, dst, &summary)
+    }
+
+    /// The end of a copied folder: its metadata, and on a move the removal of the source folder
+    /// when nothing is left in it. `filtered`: items left in it were not meant to move.
+    private func finishDirectory(_ source: VFSPath, to destination: VFSPath, mode: TransferMode, filtered: Bool,
+                                 _ src: any WritableProvider, _ dst: any WritableProvider,
+                                 _ summary: inout TransferSummary) async throws {
         // Dates and permissions last: writing the children would change the folder's dates,
         // and a read-only folder could not receive them.
         let warnings = try await attempt(source) {
@@ -419,7 +520,9 @@ public struct SecureCopyEngine: Sendable {
                     return false
                 }
             }
-            if removed != true {
+            if removed == false, filtered {
+                // Files that do not match stay in it, as meant.
+            } else if removed != true {
                 summary.sourcesKept.append(source)
                 monitor.log("Kept folder \(source) because it still contains items that were not moved")
             }

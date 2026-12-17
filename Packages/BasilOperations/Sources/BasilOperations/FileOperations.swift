@@ -220,6 +220,9 @@ public struct TransferOperation: QueueOperation {
     func transferAll(_ context: OperationContext) async throws -> [VFSPath] {
         let dst = try registry.writableProvider(for: target.location)
         if !duplicate, let receiver = dst as? any ReceivingProvider, receiver.receives(into: target) {
+            if options.fileFilter != nil {
+                throw VFSError.unsupported("Only files matching with \(receiver.receiverTitle), which takes items whole")
+            }
             return try await receiveAll(receiver, context)
         }
         let targetKind = duplicate ? nil : try? await dst.fingerprint(of: target).kind
@@ -255,7 +258,8 @@ public struct TransferOperation: QueueOperation {
         var files = 0
         var counts: [(bytes: Int64, files: Int)] = []
         for (source, _) in pairs {
-            let c = try await Self.count(source, registry, context, followingFolderLink: mode == .copy) { bytes, n in
+            let c = try await Self.count(source, registry, context, followingFolderLink: mode == .copy,
+                                         filter: options.fileFilter) { bytes, n in
                 counting.bytesTotal = total + bytes
                 counting.filesTotal = files + n
                 context.transfer(counting)
@@ -278,6 +282,7 @@ public struct TransferOperation: QueueOperation {
         var complete: [VFSPath] = []
         var settledBytes: Int64 = 0
         var settledFiles = 0
+        var leftOut = 0
         for (index, (source, destination)) in pairs.enumerated() {
             defer {
                 settledBytes += counts[index].bytes
@@ -294,31 +299,40 @@ public struct TransferOperation: QueueOperation {
             for p in summary.skipped { context.log("Skipped \(p.path)") }
             for p in summary.acceptedUnstable { context.log("Accepted while still changing: \(p.path)") }
             for p in summary.sourcesKept { context.log("Kept source \(p.path)") }
+            leftOut += summary.leftOut
             if summary.failed.isEmpty,
                summary.files + summary.directories + summary.symlinks + summary.metadataLeftOut.count > 0 { done += 1 }
             if summary.failed.isEmpty, summary.skipped.isEmpty { complete.append(source) }
             context.items(done: done, total: pairs.count)
+        }
+        if let filter = options.fileFilter {
+            if files == 0 { context.log("No files match \(filter.text)") }
+            if leftOut > 0 {
+                context.log("Left out \(leftOut == 1 ? "1 file" : "\(leftOut) files") not matching \(filter.text)")
+            }
         }
         context.progress(1, "\(itemsText(done)) \(mode == .copy ? "copied" : "moved")")
         return complete
     }
 
     /// Bytes of a file, or of all files below a folder.
-    static func size(of path: VFSPath, _ registry: ProviderRegistry, _ context: OperationContext) async throws -> Int64 {
-        try await count(path, registry, context).bytes
+    static func size(of path: VFSPath, _ registry: ProviderRegistry, _ context: OperationContext,
+                     filter: NameFilter? = nil) async throws -> Int64 {
+        try await count(path, registry, context, filter: filter).bytes
     }
 
     /// Bytes and regular files of a file, or of everything below a folder (symlinks not
     /// followed). `found` hears the running totals of this path while folders are walked.
     /// `followingFolderLink`: `path` is a link to a folder that copying follows (`copiesFolderLinksAsFolders`).
+    /// `filter`: only files whose names match count.
     static func count(_ path: VFSPath, _ registry: ProviderRegistry, _ context: OperationContext,
-                      followingFolderLink: Bool = false,
+                      followingFolderLink: Bool = false, filter: NameFilter? = nil,
                       found: (Int64, Int) -> Void = { _, _ in }) async throws -> (bytes: Int64, files: Int) {
         let provider = try registry.provider(for: path.location)
         let item = try await provider.item(at: path)
         switch item.kind {
         case .directory: break
-        case .file: return (item.size ?? 0, 1)
+        case .file: return filter?.matches(item.name) == false ? (0, 0) : (item.size ?? 0, 1)
         case .symlink(target: .directory) where followingFolderLink
             && (provider as? any WritableProvider)?.copiesFolderLinksAsFolders == true: break
         default: return (0, 0)
@@ -333,6 +347,7 @@ public struct TransferOperation: QueueOperation {
                     switch child.kind {
                     case .directory: folders.append(child.path)
                     case .file:
+                        if filter?.matches(child.name) == false { continue }
                         bytes += child.size ?? 0
                         files += 1
                     default: break

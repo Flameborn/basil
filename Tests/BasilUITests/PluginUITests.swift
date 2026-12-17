@@ -65,7 +65,12 @@ extension PaneUITests {
         XCTAssertEqual(notify.value as? Int, 0)
         notify.click()
         XCTAssertTrue(waitFor { (notify.value as? Int) == 1 }, "\(notify.value ?? "nil")")
-        copy.typeKey(XCUIKeyboardKey.tab, modifierFlags: [])   // out of the target field (an edited field fails the audit)
+        // Out of the target field and Only files matching (an edited field fails the audit).
+        let editable = [copy.textFields["Target folder"], copy.comboBoxes["Only files matching"]]
+        XCTAssertTrue(editable[1].exists, copy.debugDescription)
+        for _ in 0..<4 where editable.contains(where: { ($0.value(forKey: "hasKeyboardFocus") as? Bool) == true }) {
+            copy.typeKey(XCUIKeyboardKey.tab, modifierFlags: [])
+        }
         try audit(app) { issue in
             if issue.auditType == .action, issue.element?.elementType == .popUpButton { return true }
             if self.isCoveredElsewhere(issue, by: copy) { return true }

@@ -17,6 +17,8 @@ final class UnpackModel {
     /// False when an archive is where there is no Trash (an SMB share, most servers): the
     /// archives can then only be deleted permanently, and the dialog says so.
     let canTrash: Bool
+    /// Masks used before (shared with Select Group and the other "Only files matching" fields).
+    var maskHistory: [String] = []
 
     @ObservationIgnored var onUnpack: ((UnpackModel) -> Void)?
     @ObservationIgnored var onCancel: (() -> Void)?
@@ -37,10 +39,7 @@ final class UnpackModel {
         return deletePermanently || !canTrash ? .permanently : .trash
     }
 
-    var problem: String? {
-        if targetPath.trimmingCharacters(in: .whitespaces).isEmpty { return "Type the folder to unpack into." }
-        return nil
-    }
+    var problem: String? { nil }
 }
 
 struct UnpackView: View {
@@ -52,7 +51,7 @@ struct UnpackView: View {
             Text("Unpack \(model.what)")
                 .font(.headline)
             Form {
-                TextField("Unpack to", text: $model.targetPath)
+                TextField("Unpack to", text: $model.targetPath, prompt: Text("This pane's folder"))
                     .accessibilityLabel("Unpack to")
                     .focused($targetFocused)
                 Toggle(isOn: $model.ownFolder) { ControlLabel("Extract into its own folder when the archive has several items at the top") }
@@ -62,8 +61,7 @@ struct UnpackView: View {
                         .font(.callout)
                         .foregroundStyle(Theme.secondaryTextColor)
                 }
-                TextField("Only files matching", text: $model.mask, prompt: Text("All files"))
-                    .accessibilityLabel("Only files matching")
+                MaskField(text: $model.mask, history: model.maskHistory)
                 Text("Leave empty for all files, or type masks like *.jpg;*.png, with exclusions after |.")
                     .font(.callout)
                     .foregroundStyle(Theme.secondaryTextColor)
@@ -131,6 +129,7 @@ extension MainWindowController {
         let what = archives.count == 1 ? archives[0].name : "\(archives.count) archives"
         let canTrash = archives.allSatisfy { (try? providers.writableProvider(for: $0.path.location))?.canTrash($0.path) ?? false }
         let model = UnpackModel(what: what, targetPath: folder.path, settings: settings.settings, canTrash: canTrash)
+        model.maskHistory = maskHistory
         let hosting = NSHostingController(rootView: UnpackView(model: model))
         hosting.sizingOptions = [.preferredContentSize]
         hosting.view.setAccessibilityLabel("Unpack \(what)")
@@ -151,9 +150,16 @@ extension MainWindowController {
     }
 
     private func queueUnpack(_ archives: [FileItem], model: UnpackModel, from pane: PaneViewController) {
-        guard var target = resolve(model.targetPath, relativeTo: pane.model.directory) else { return }
-        if target.location.container != nil { target = .local(target.path) }
+        let target: VFSPath
+        if model.targetPath.trimmingCharacters(in: .whitespaces).isEmpty {
+            // Empty: this pane's folder, like TC.
+            target = pane.model.directory
+        } else {
+            guard let typed = resolve(model.targetPath, relativeTo: pane.model.directory) else { return }
+            target = typed.location.container != nil ? .local(typed.path) : typed
+        }
         guard ensureWritable(target, archives: false) else { return }
+        rememberMask(model.mask)
         settings.settings.unpackOwnFolder = model.ownFolder
         settings.settings.unpackMask = model.mask
         settings.settings.unpackPaths = model.paths

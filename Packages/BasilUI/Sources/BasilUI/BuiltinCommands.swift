@@ -52,9 +52,10 @@ enum BuiltinCommands {
                 pane()?.showCommandLine()
             },
             C(id: "pane.quickFilter", title: "Quick Filter", defaultKeys: [K(.character("s"), .command)]) { _ in pane()?.showQuickFilter() },
-            C(id: "pane.readStatus", title: "Read Status Bar", defaultKeys: [K(.character("i"), .option)]) { ctx in
+            C(id: "pane.readStatus", title: "Read Status Bar", defaultKeys: [K(.character("i"), .option)]) { _ in
                 guard let p = pane() else { return }
-                ctx.announce(p.statusText)
+                // Cuts off what VoiceOver is reading, like the replies to Cmd+W with one tab.
+                w?.announceImmediately(p.statusText)
             },
             C(id: "pane.locations", title: "Locations and Bookmarks", defaultKeys: [K(.character("d"), .command)]) { _ in
                 pane()?.showLocationsMenu()

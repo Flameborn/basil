@@ -224,3 +224,64 @@ extension Fixture {
     /// The formats offered without 7zz.
     static var plainFormats: [PackFormat] { ArchiveOpener().packFormats }
 }
+
+extension ArchiveOperationTests {
+    /// "Only files matching" in the pack dialog: only matching files and the folders holding them
+    /// go in; Move to archive removes those files and the folders it emptied.
+    @Test(arguments: ["zip", "7z"])
+    func filteredPackTakesAndMovesOnlyMatchingFiles(format: String) async throws {
+        let f = try format == "7z" ? Fixture.withSevenZip() : prepared()
+        let queue = FileOperationQueue()
+        let archive = f.path("job.\(format)")
+        let op = PackOperation(jobs: [PackOperation.Job(archive: archive, sources: [f.path("src/folder"), f.path("src/hello.txt")])],
+                               options: PackOptions(format: format), storePaths: true, moveSources: true,
+                               unstableRetries: 1, fileFilter: NameFilter.fileMask("deep*"), registry: f.registry)
+        let item = await run(queue, op)
+        #expect(item.state == .finished, "\(item.log)")
+        let root = try await f.open("job.\(format)")
+        #expect(try await f.names(root) == ["folder"])
+        #expect(try await f.names(root.appending("folder")) == ["deeper"])
+        #expect(try await f.read(root.appending("folder/deeper/deep.txt")) == Data("deep".utf8))
+        let fm = FileManager.default
+        #expect(!fm.fileExists(atPath: f.path("src/folder/deeper").path))
+        #expect(fm.fileExists(atPath: f.path("src/folder/big.bin").path))
+        #expect(fm.fileExists(atPath: f.path("src/hello.txt").path))
+    }
+
+    @Test func filteredPackWithNothingMatchingMakesNoArchive() async throws {
+        let f = try prepared()
+        let queue = FileOperationQueue()
+        let op = PackOperation(jobs: [PackOperation.Job(archive: f.path("none.zip"), sources: [f.path("src/folder")])],
+                               options: PackOptions(format: "zip"), storePaths: true, moveSources: false,
+                               unstableRetries: 1, fileFilter: NameFilter.fileMask("*.mp3"), registry: f.registry)
+        let item = await run(queue, op)
+        #expect(item.state == .failed("No files match *.mp3"), "\(item.state)")
+        #expect(!FileManager.default.fileExists(atPath: f.path("none.zip").path))
+    }
+}
+
+extension ArchiveOperationTests {
+    /// F6 out of an archive with "Only files matching": the matching files leave the archive, a
+    /// folder whose every item left goes too, the rest stays.
+    @Test func filteredMoveOutOfAnArchiveRemovesOnlyWhatMoved() async throws {
+        let f = try prepared()
+        let queue = FileOperationQueue()
+        let pack = PackOperation(jobs: [PackOperation.Job(archive: f.path("a.zip"), sources: [f.path("src/folder"), f.path("src/hello.txt")])],
+                                 options: PackOptions(format: "zip"), storePaths: true, moveSources: false,
+                                 unstableRetries: 1, registry: f.registry)
+        #expect(await run(queue, pack).state == .finished)
+        let root = try await f.open("a.zip")
+        try FileManager.default.createDirectory(atPath: f.path("out").path, withIntermediateDirectories: true)
+        let move = ArchiveUpdateOperation(.moveOut(sources: [root.appending("folder"), root.appending("hello.txt")], target: f.path("out"),
+                                                   options: SecureCopyOptions(fileFilter: NameFilter.fileMask("*.txt"))),
+                                          macMetadata: true, unstableRetries: 1, registry: f.registry)
+        let item = await run(queue, move)
+        #expect(item.state == .finished, "\(item.log)")
+        #expect(FileManager.default.fileExists(atPath: f.path("out/folder/deeper/deep.txt").path))
+        #expect(FileManager.default.fileExists(atPath: f.path("out/hello.txt").path))
+        #expect(!FileManager.default.fileExists(atPath: f.path("out/folder/big.bin").path))
+        let after = try await f.open("a.zip")
+        #expect(try await f.names(after) == ["folder"])
+        #expect(try await f.names(after.appending("folder")) == ["big.bin"])
+    }
+}

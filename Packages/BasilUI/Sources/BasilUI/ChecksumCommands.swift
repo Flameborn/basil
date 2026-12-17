@@ -30,8 +30,10 @@ extension MainWindowController {
                 output = .single(target)
                 cursor = target
             }
+            rememberMask(answer.mask)
             let queued = queue.add(CreateChecksumsOperation(items: items, directory: directory, algorithm: answer.algorithm,
-                                                            output: output, registry: providers))
+                                                            output: output, fileFilter: NameFilter.fileMask(answer.mask),
+                                                            registry: providers))
             pane.model.deselectAll()
             queued.whenDone = { _ in
                 if pane.model.directory == directory { pane.model.reload(cursor: cursor ?? pane.cursorPath) }
@@ -51,6 +53,7 @@ extension MainWindowController {
         let algorithm: ChecksumAlgorithm
         let perFile: Bool
         let name: String
+        let mask: String
     }
 
     private func askChecksumOptions(in window: NSWindow, baseName: String) async -> ChecksumAnswer? {
@@ -63,15 +66,23 @@ extension MainWindowController {
         let width: CGFloat = 420
         let algorithms = ChecksumAlgorithm.allCases
         let current = ChecksumAlgorithm(rawValue: settings.settings.checksumAlgorithm) ?? .sha256
-        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 60, width: width, height: 26), pullsDown: false)
+        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 107, width: width, height: 26), pullsDown: false)
         popup.addItems(withTitles: algorithms.map(\.title))
         popup.selectItem(at: algorithms.firstIndex(of: current) ?? 0)
         popup.setAccessibilityLabel("Algorithm")
         let perFile = NSButton(checkboxWithTitle: "One checksum file per file", target: nil, action: nil)
-        perFile.frame = NSRect(x: 0, y: 34, width: width, height: 22)
+        perFile.frame = NSRect(x: 0, y: 81, width: width, height: 22)
         let field = NSTextField(string: "\(baseName).\(current.fileExtension)")
-        field.frame = NSRect(x: 0, y: 0, width: width, height: 24)
+        field.frame = NSRect(x: 0, y: 47, width: width, height: 24)
         field.setAccessibilityLabel("Checksum file")
+        // "Only files matching": the combo box is named after the title, hidden from VoiceOver.
+        let maskTitle = NSTextField(labelWithString: "Only files matching:")
+        maskTitle.textColor = Theme.text
+        maskTitle.setAccessibilityElement(false)
+        maskTitle.cell?.setAccessibilityElement(false)
+        maskTitle.frame = NSRect(x: 0, y: 26, width: ceil(maskTitle.fittingSize.width), height: 17)
+        let mask = makeMaskComboBox()
+        mask.frame = NSRect(x: 0, y: 0, width: width, height: 26)
 
         // Changing the algorithm changes the extension; one file per file needs no name.
         let handler = ChecksumSheetHandler(popup: popup, perFile: perFile, field: field, baseName: baseName)
@@ -80,8 +91,8 @@ extension MainWindowController {
         perFile.target = handler
         perFile.action = #selector(ChecksumSheetHandler.changed(_:))
 
-        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 88))
-        [popup, perFile, field].forEach(accessory.addSubview)
+        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 135))
+        [popup, perFile, field, maskTitle, mask].forEach(accessory.addSubview)
         alert.accessoryView = accessory
         alert.window.initialFirstResponder = popup
 
@@ -94,7 +105,8 @@ extension MainWindowController {
         _ = handler
         let name = field.stringValue.trimmingCharacters(in: .whitespaces)
         guard confirmed, perFile.state == .on || !name.isEmpty else { return nil }
-        return ChecksumAnswer(algorithm: algorithms[popup.indexOfSelectedItem], perFile: perFile.state == .on, name: name)
+        return ChecksumAnswer(algorithm: algorithms[popup.indexOfSelectedItem], perFile: perFile.state == .on, name: name,
+                              mask: mask.stringValue.trimmingCharacters(in: .whitespaces))
     }
 
     func confirm(in window: NSWindow, message: String, confirm: String) async -> Bool {
