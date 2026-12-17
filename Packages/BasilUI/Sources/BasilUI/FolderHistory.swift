@@ -83,7 +83,7 @@ extension PaneViewController {
     /// "Downloads, /Users/erion/Downloads"; on servers the address ("Photos, sftp://alice@host/Photos").
     static func historyTitle(_ directory: VFSPath) -> String {
         let name = PathBar.segments(of: directory).last?.title ?? directory.displayName
-        let full = directory.location == .local ? directory.path : directory.description
+        let full = directory.location == .local ? directory.path : directory.displayDescription
         return full == "/" || name == full ? full : "\(name), \(full)"
     }
 }

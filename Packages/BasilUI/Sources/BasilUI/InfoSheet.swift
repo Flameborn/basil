@@ -79,7 +79,7 @@ final class InfoModel {
         let kind = url.flatMap { try? $0.resourceValues(forKeys: [.localizedTypeDescriptionKey]).localizedTypeDescription }
         rows.append(Row(label: "Kind", value: kind ?? (item.isDirectoryLike ? "Folder" : "File")))
         rows.append(Row(label: "Size", value: size))
-        rows.append(Row(label: "Where", value: item.path.parent?.description ?? "/"))
+        rows.append(Row(label: "Where", value: item.path.parent?.displayDescription ?? "/"))
         if case .symlink = item.kind, let url,
            let target = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path) {
             rows.append(Row(label: "Link to", value: target))

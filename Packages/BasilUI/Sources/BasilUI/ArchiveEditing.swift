@@ -91,7 +91,7 @@ extension MainWindowController {
 
     /// "alice@example.com" for a connection, else the provider's name.
     func serverName(of location: ProviderLocation) -> String {
-        (try? providers.provider(for: location) as? any ConnectedProvider)?.connectionTitle ?? location.instance
+        (try? providers.provider(for: location) as? any ConnectedProvider)?.connectionTitle ?? location.displayInstance
     }
 
     /// A folder for the progress window: "/Users/alice/Downloads", "/a/pack.zip/docs" inside an

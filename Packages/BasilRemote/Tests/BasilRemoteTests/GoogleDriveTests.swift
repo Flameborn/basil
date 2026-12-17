@@ -182,7 +182,8 @@ private final class Monitor: TransferMonitor {
         let quiet = GoogleBrowserPrompts(s.fake, giveUp: true)
         let start = try await s.registry.connect(saved, prompts: quiet)
         #expect(quiet.signIns.withLock { $0.isEmpty })
-        #expect(start.location.instance == "tester@example.com")
+        #expect(start.location.instance == s.fake.permissionID)
+        #expect(start.location.displayInstance == "tester@example.com")
     }
 
     @Test func removedAccessSignsInAgainWithTheAccountAsHint() async throws {

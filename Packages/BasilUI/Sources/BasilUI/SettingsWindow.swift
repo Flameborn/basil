@@ -1071,7 +1071,7 @@ struct BookmarkSettings: View {
                     HStack {
                         TextField("Name", text: $bookmark.name)
                             .frame(maxWidth: 200)
-                        Text(bookmark.path.description)
+                        Text(bookmark.path.displayDescription)
                             .foregroundStyle(Theme.secondaryTextColor)
                             .lineLimit(1)
                             .truncationMode(.head)

@@ -269,11 +269,19 @@ public protocol ConnectedProvider: FileSystemProvider {
     /// What a saved connection should hold after this connection was made, when that changed
     /// (Dropbox: the account that signed in). nil: keep it as it is.
     var signedInTarget: RemoteTarget? { get }
+    /// The name shown for `location.instance` when the instance is not meant to be read (an
+    /// account service's email, while the instance is the account's ID). nil: the instance.
+    var locationName: String? { get }
+    /// Added to `locationName` when another open connection of the service has the same name
+    /// ("erion@example.com (Acme)"): the account's name or workspace.
+    var locationDetail: String? { get }
     func disconnect() async
 }
 
 extension ConnectedProvider {
     public var signedInTarget: RemoteTarget? { nil }
+    public var locationName: String? { nil }
+    public var locationDetail: String? { nil }
 }
 
 extension ProviderRegistry {
@@ -302,7 +310,26 @@ extension ProviderRegistry {
             return VFSPath(location: open.location, path: start.path)
         }
         register(provider)
+        updateLocationNames(service: provider.location.provider)
         return start
+    }
+
+    /// Names the open connections of `service` in `LocationNames`: their `locationName`; where
+    /// two share it, with `locationDetail` added, or the instance when that is shared too.
+    func updateLocationNames(service: ProviderID) {
+        let open = openConnections.filter { $0.location.provider == service && $0.location.container == nil }
+        let named = open.compactMap { c in c.locationName.map { (connection: c, name: $0) } }
+        let byName = Dictionary(grouping: named) { $0.name.lowercased() }
+        for group in byName.values {
+            let details = Dictionary(grouping: group) { $0.connection.locationDetail?.lowercased() ?? "" }
+            for (connection, name) in group {
+                let detail = connection.locationDetail ?? ""
+                let shown = group.count == 1 ? name
+                    : !detail.isEmpty && details[detail.lowercased()]?.count == 1 ? "\(name) (\(detail))"
+                    : "\(name) (\(connection.location.instance))"
+                LocationNames.set(shown, for: connection.location)
+            }
+        }
     }
 
     /// The open connections, in no particular order.
@@ -321,6 +348,10 @@ extension ProviderRegistry {
             }
             return false
         }
-        if let connected = provider as? any ConnectedProvider { await connected.disconnect() }
+        if let connected = provider as? any ConnectedProvider {
+            LocationNames.set(nil, for: location)
+            updateLocationNames(service: location.provider)
+            await connected.disconnect()
+        }
     }
 }

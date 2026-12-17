@@ -33,7 +33,12 @@ public final class DropboxProvider: WritableProvider, ConnectedProvider, SharedL
     /// until the upload is committed, so removing one only forgets it.
     let uncommitted = Mutex<Set<String>>([])
 
-    public var connectionTitle: String { "Dropbox (\(email))" }
+    /// The team's name for a team account, nil for a personal one.
+    public let teamName: String?
+
+    public var connectionTitle: String { "Dropbox (\(LocationNames.name(of: location) ?? email))" }
+    public var locationName: String? { email }
+    public var locationDetail: String? { teamName ?? "personal" }
     public var homeDirectory: VFSPath { VFSPath(location: location, path: "/") }
     public var capabilities: ProviderCapabilities {
         [.read, .write, .randomAccessRead, .rename, .setDates, .clone, .trash]
@@ -44,7 +49,8 @@ public final class DropboxProvider: WritableProvider, ConnectedProvider, SharedL
     let teamSpace: String?
 
     init(client: DropboxClient, tokens: DropboxTokens, auth: DropboxAuth, email: String, displayName: String,
-         teamSpace: String? = nil, signedInTarget: RemoteTarget?) {
+         teamName: String? = nil, teamSpace: String? = nil, signedInTarget: RemoteTarget?) {
+        self.teamName = teamName
         self.client = client
         self.teamSpace = teamSpace
         self.tokens = tokens
@@ -52,8 +58,9 @@ public final class DropboxProvider: WritableProvider, ConnectedProvider, SharedL
         self.email = email
         self.displayName = displayName
         self.signedInTarget = signedInTarget
-        // The email address reads well in the path bar and in messages ("dropbox://erion@example.com/Photos").
-        location = ProviderLocation(provider: .dropbox, instance: email)
+        // Named by the account ID: several Dropbox accounts can share an email. The path bar and
+        // messages show the email (`locationName`).
+        location = ProviderLocation(provider: .dropbox, instance: tokens.accountID)
     }
 
     public func disconnect() async {

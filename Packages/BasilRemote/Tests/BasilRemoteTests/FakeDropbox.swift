@@ -28,6 +28,8 @@ final class FakeDropbox: @unchecked Sendable {
     struct Token {
         var refresh: String
         var expires: Date
+        /// The account the token belongs to; empty for `accountID`.
+        var account = ""
     }
 
     struct State {
@@ -59,6 +61,10 @@ final class FakeDropbox: @unchecked Sendable {
         var teamSpace: String?
         /// File calls that came without that header.
         var callsWithoutPathRoot: [String] = []
+        /// The account the next sign-in is (another account with the same email); nil: `accountID`.
+        var nextAccountID: String?
+        /// The account of each refresh token signed in as another account.
+        var accountOfRefresh: [String: String] = [:]
     }
 
     let state = Mutex(State())
@@ -275,7 +281,7 @@ final class FakeDropbox: @unchecked Sendable {
             }
             return Response(status: 200, body: Data("null".utf8), headers: ["Content-Type": "application/json"])
         case "/2/users/get_current_account":
-            return .json(account())
+            return .json(account(bearer))
         default: break
         }
         if let team = state.withLock({ $0.teamSpace }) {
@@ -331,16 +337,20 @@ final class FakeDropbox: @unchecked Sendable {
                 let refresh = "refresh-\(UUID().uuidString)"
                 s.signIns += 1
                 s.refreshTokens.insert(refresh)
-                s.accessTokens[access] = Token(refresh: refresh, expires: Date().addingTimeInterval(s.lifetime))
+                let account = s.nextAccountID ?? accountID
+                if account != accountID { s.accountOfRefresh[refresh] = account }
+                s.accessTokens[access] = Token(refresh: refresh, expires: Date().addingTimeInterval(s.lifetime),
+                                               account: s.accountOfRefresh[refresh] ?? "")
                 return .json(["access_token": access, "token_type": "bearer", "expires_in": s.lifetime,
-                              "refresh_token": refresh, "uid": "12345", "account_id": accountID,
+                              "refresh_token": refresh, "uid": "12345", "account_id": account,
                               "scope": s.grantedScopes.joined(separator: " ")])
             case "refresh_token":
                 guard let refresh = form["refresh_token"], s.refreshTokens.contains(refresh) else {
                     return .json(["error": "invalid_grant", "error_description": "refresh token is invalid or revoked"], status: 400)
                 }
                 s.refreshes += 1
-                s.accessTokens[access] = Token(refresh: refresh, expires: Date().addingTimeInterval(s.lifetime))
+                s.accessTokens[access] = Token(refresh: refresh, expires: Date().addingTimeInterval(s.lifetime),
+                                               account: s.accountOfRefresh[refresh] ?? "")
                 return .json(["access_token": access, "token_type": "bearer", "expires_in": s.lifetime])
             default:
                 return .json(["error": "unsupported_grant_type"], status: 400)
@@ -348,8 +358,9 @@ final class FakeDropbox: @unchecked Sendable {
         }
     }
 
-    private func account() -> [String: Any] {
-        ["account_id": accountID,
+    private func account(_ bearer: String) -> [String: Any] {
+        let id = state.withLock { s in s.accessTokens[bearer].map(\.account) }.flatMap { $0.isEmpty ? nil : $0 }
+        return ["account_id": id ?? accountID,
          "name": ["given_name": "Test", "surname": "User", "familiar_name": "Test", "display_name": "Test User",
                   "abbreviated_name": "TU"],
          "email": email, "email_verified": true, "disabled": false, "locale": "en",

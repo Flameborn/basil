@@ -190,7 +190,7 @@ final class DiskUsageWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     private static func text(for folder: VFSPath) -> String {
-        folder.location == .local ? folder.path : folder.description
+        folder.location == .local ? folder.path : folder.displayDescription
     }
 
     // MARK: Layout

@@ -326,7 +326,7 @@ extension MainWindowController {
         guard let target else { return announceImmediately("No path on the clipboard") }
         Task {
             guard let item = try? await providers.provider(for: target.location).item(at: target) else {
-                return announce("Not found: \(target.location == .local ? target.path : target.description)")
+                return announce("Not found: \(target.location == .local ? target.path : target.displayDescription)")
             }
             if item.isDirectoryLike {
                 pane.navigate(to: target)
@@ -337,15 +337,19 @@ extension MainWindowController {
     }
 
     /// "sftp://alice@host/path" naming a server Basil is connected to; nil for anything else.
-    private func openConnectionPath(_ text: String) -> VFSPath? {
+    /// By the instance or the name shown for it ("dropbox://erion@example.com/Photos" for a
+    /// Dropbox named by its account ID).
+    func openConnectionPath(_ text: String) -> VFSPath? {
         guard text.contains("://") else { return nil }
         for connection in providers.openConnections {
             let location = connection.location
-            let prefix = location.provider.rawValue + "://" + location.instance
-            guard text.lowercased().hasPrefix(prefix.lowercased()) else { continue }
-            let rest = String(text.dropFirst(prefix.count))
-            guard rest.isEmpty || rest.hasPrefix("/") else { continue }
-            return VFSPath(location: location, path: rest.isEmpty ? "/" : rest)
+            for instance in Set([location.instance, location.displayInstance]) {
+                let prefix = location.provider.rawValue + "://" + instance
+                guard text.lowercased().hasPrefix(prefix.lowercased()) else { continue }
+                let rest = String(text.dropFirst(prefix.count))
+                guard rest.isEmpty || rest.hasPrefix("/") else { continue }
+                return VFSPath(location: location, path: rest.isEmpty ? "/" : rest)
+            }
         }
         return nil
     }

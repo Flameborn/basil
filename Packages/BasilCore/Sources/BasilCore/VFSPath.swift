@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Identifies a kind of provider ("local", "sftp", "archive", ...).
 public struct ProviderID: RawRepresentable, Hashable, Sendable, Codable, CustomStringConvertible {
@@ -29,6 +30,26 @@ public struct ProviderLocation: Hashable, Sendable, Codable {
     }
 
     public static let local = ProviderLocation(provider: .local)
+
+    /// What people see for the instance: the name an open connection gave it (an account
+    /// service's email, while the instance itself is the account's ID), else the instance.
+    public var displayInstance: String { LocationNames.name(of: self) ?? instance }
+}
+
+/// Names shown for provider locations whose instance is not meant to be read: account services
+/// (Dropbox, Google Drive, OneDrive) are told apart by account ID, because several accounts can
+/// share an email, but the path bar and messages show the email. Filled by the provider
+/// registry while the connection is open.
+public enum LocationNames {
+    private static let names = Mutex<[ProviderLocation: String]>([:])
+
+    public static func name(of location: ProviderLocation) -> String? {
+        names.withLock { $0[location] }
+    }
+
+    public static func set(_ name: String?, for location: ProviderLocation) {
+        names.withLock { $0[location] = name }
+    }
 }
 
 /// A location in Basil's virtual file system: a provider location plus an
@@ -120,6 +141,19 @@ public struct VFSPath: Hashable, Sendable, Codable, CustomStringConvertible {
             prefix = container.description + "#"
         } else if location.provider != .local {
             prefix = location.provider.rawValue + "://" + location.instance
+        }
+        return prefix + path
+    }
+
+    /// Like `description`, with the instance as people know it ("dropbox://erion@example.com/Photos"
+    /// for a Dropbox whose instance is its account ID). For showing, never for keys: the name
+    /// can change and two accounts can share it. Typed addresses accept both forms.
+    public var displayDescription: String {
+        var prefix = ""
+        if let container = location.container {
+            prefix = container.displayDescription + "#"
+        } else if location.provider != .local {
+            prefix = location.provider.rawValue + "://" + location.displayInstance
         }
         return prefix + path
     }

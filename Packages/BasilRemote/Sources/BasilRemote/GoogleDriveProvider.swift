@@ -45,7 +45,9 @@ public final class GoogleDriveProvider: WritableProvider, ConnectedProvider, Sha
     /// Files created and not uploaded yet (their paths); removing one only forgets it.
     let uncommitted = Mutex<Set<String>>([])
 
-    public var connectionTitle: String { "Google Drive (\(email))" }
+    public var connectionTitle: String { "Google Drive (\(LocationNames.name(of: location) ?? email))" }
+    public var locationName: String? { email }
+    public var locationDetail: String? { displayName.isEmpty ? nil : displayName }
     public var homeDirectory: VFSPath { VFSPath(location: location, path: "/" + DriveNames.myDrive) }
     public var capabilities: ProviderCapabilities {
         [.read, .write, .randomAccessRead, .rename, .clone, .setDates, .trash]
@@ -54,8 +56,8 @@ public final class GoogleDriveProvider: WritableProvider, ConnectedProvider, Sha
     /// How Google documents are exported (the connection's choices).
     let formats: DriveExportFormats
 
-    init(client: HTTPClient, tokens: GoogleTokens, hosts: GoogleHosts, email: String, displayName: String,
-         rootID: String, signedInTarget: RemoteTarget?, formats: DriveExportFormats = DriveExportFormats()) {
+    init(client: HTTPClient, tokens: GoogleTokens, hosts: GoogleHosts, permissionID: String, email: String,
+         displayName: String, rootID: String, signedInTarget: RemoteTarget?, formats: DriveExportFormats = DriveExportFormats()) {
         self.formats = formats
         self.client = client
         self.tokens = tokens
@@ -64,7 +66,9 @@ public final class GoogleDriveProvider: WritableProvider, ConnectedProvider, Sha
         self.displayName = displayName
         self.rootID = rootID
         self.signedInTarget = signedInTarget
-        location = ProviderLocation(provider: .googleDrive, instance: email)
+        // Named by the account's permission ID, not the email (accounts can share one); the path
+        // bar and messages show the email (`locationName`).
+        location = ProviderLocation(provider: .googleDrive, instance: permissionID)
     }
 
     /// F5 on a shortcut to a folder copies that folder's contents (the user's choice).

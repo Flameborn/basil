@@ -93,7 +93,8 @@ public struct DropboxConnector: RemoteConnector {
         updated.port = nil
         updated.authentication = .automatic
         let provider = DropboxProvider(client: client, tokens: tokens, auth: auth, email: account.email,
-                                       displayName: account.name.displayName, teamSpace: teamSpace,
+                                       displayName: account.name.displayName, teamName: account.team?.name,
+                                       teamSpace: teamSpace,
                                        signedInTarget: updated == target ? nil : updated)
         var start = target.path?.trimmingCharacters(in: .whitespaces) ?? ""
         if !start.hasPrefix("/") { start = "/" + start }

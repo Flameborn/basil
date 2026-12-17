@@ -208,7 +208,8 @@ private func referenceQuickXor(_ data: Data) -> String {
             let quiet = MicrosoftBrowserPrompts(s.fake, giveUp: true)
             let start = try await s.registry.connect(saved, prompts: quiet)
             #expect(quiet.signIns.withLock { $0.isEmpty })
-            #expect(start.location.instance == "tester@example.com")
+            #expect(start.location.instance == s.fake.userID)
+            #expect(start.location.displayInstance == "tester@example.com")
             // Each refresh replaced the refresh token; the Keychain has the one that works.
             let stored = try #require(s.secrets.secret(for: "onedrive:\(s.fake.userID)"))
             #expect(s.fake.state.withLock { $0.refreshTokens.contains(stored) })

@@ -18,7 +18,7 @@ extension MainWindowController {
         let verb = mode == .copy ? "Copy" : "Move"
         let what = items.count == 1 ? items[0].name : FeedbackText.items(items.count)
         let other = otherPane.model.directory
-        let initial = other.location == .local ? other.path : other.description
+        let initial = other.location == .local ? other.path : other.displayDescription
         Task {
             // A place that takes copies whole (a plugin's upload service) may add controls.
             let shown = await transferOptions(into: other, mode: mode)

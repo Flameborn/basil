@@ -74,7 +74,8 @@ public struct GoogleDriveConnector: RemoteConnector {
         updated.user = about.email
         updated.port = nil
         updated.authentication = .automatic
-        let provider = GoogleDriveProvider(client: client, tokens: tokens, hosts: auth.hosts, email: about.email,
+        let provider = GoogleDriveProvider(client: client, tokens: tokens, hosts: auth.hosts,
+                                           permissionID: about.permissionID, email: about.email,
                                            displayName: about.name, rootID: about.rootID,
                                            signedInTarget: updated == target ? nil : updated,
                                            formats: DriveExportFormats(options: target.options))

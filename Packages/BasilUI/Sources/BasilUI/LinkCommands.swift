@@ -11,7 +11,7 @@ extension MainWindowController {
         guard let item = activePane.cursorItem else { return announceImmediately("No items") }
         let directory = activePane.model.directory
         let other = otherPane.model.directory
-        let base = other.location == .local ? other.path : other.description
+        let base = other.location == .local ? other.path : other.displayDescription
         let initial = (base.hasSuffix("/") ? base : base + "/") + item.name
         Task {
             guard let answer = await askLinkOptions(in: window, item: item, initial: initial) else { return }
@@ -54,7 +54,7 @@ extension MainWindowController {
     private func askLinkOptions(in window: NSWindow, item: FileItem, initial: String) async -> LinkAnswer? {
         let alert = NSAlert()
         alert.messageText = "Create link to \(item.name):"
-        alert.informativeText = "Points to \(item.path.location == .local ? item.path.path : item.path.description)"
+        alert.informativeText = "Points to \(item.path.location == .local ? item.path.path : item.path.displayDescription)"
         alert.addButton(withTitle: "Create")
         alert.addButton(withTitle: "Cancel")
 

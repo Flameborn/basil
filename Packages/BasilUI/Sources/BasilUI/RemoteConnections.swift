@@ -253,6 +253,12 @@ extension MainWindowController {
                 connectionTargets[start.location] = connected?.signedInTarget ?? target
                 if let destination, destination.outermostContainer.location == start.location {
                     pane.navigate(to: destination)
+                } else if let destination, destination.location.container == nil,
+                          destination.location.provider == start.location.provider,
+                          let email = connected?.locationName,
+                          destination.location.instance.lowercased() == email.lowercased() {
+                    // A place saved when account services were named by email.
+                    pane.navigate(to: VFSPath(location: start.location, path: destination.path))
                 } else {
                     pane.navigate(to: start)
                 }
@@ -280,16 +286,21 @@ extension MainWindowController {
         }
         let saved = savedConnection(for: location)
         guard let target = bookmark.target ?? saved?.target else {
-            return pane.report("\(bookmark.name) is on \(location.instance), which is not connected, and no saved connection matches it")
+            return pane.report("\(bookmark.name) is on \(location.displayInstance), which is not connected, and no saved connection matches it")
         }
         connect(target, saved: saved?.id, in: pane, then: bookmark.path)
     }
 
     /// The saved connection that leads to a location: same service, and its account or host in
-    /// the location's name ("alice@example.com:2222", a Dropbox email).
+    /// the location's name ("alice@example.com:2222"; for account services such as Dropbox the
+    /// account ID, or the email of a location saved before locations were named by ID).
     func savedConnection(for location: ProviderLocation) -> SavedConnection? {
         let instance = location.instance.lowercased()
         let candidates = settings.settings.connections.filter { $0.target.service == location.provider }
+        if let connector = providers.connector(for: location.provider), !connector.usesServerAddress {
+            return candidates.first { $0.target.host == location.instance }
+                ?? candidates.first { $0.target.user?.lowercased() == instance }
+        }
         return candidates.first { c in
             let t = c.target
             if let user = t.user?.lowercased(), !t.host.isEmpty,
@@ -309,14 +320,7 @@ extension MainWindowController {
     func resolveTarget(_ text: String, relativeTo directory: VFSPath) async -> VFSPath? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.contains("://") else { return resolve(trimmed, relativeTo: directory) }
-        for connection in providers.openConnections {
-            let location = connection.location
-            let prefix = location.provider.rawValue + "://" + location.instance
-            guard trimmed.lowercased().hasPrefix(prefix.lowercased()) else { continue }
-            let rest = String(trimmed.dropFirst(prefix.count))
-            guard rest.isEmpty || rest.hasPrefix("/") else { continue }
-            return VFSPath(location: location, path: rest.isEmpty ? "/" : rest)
-        }
+        if let open = openConnectionPath(trimmed) { return open }
         guard var target = RemoteTarget.parse(trimmed, defaultService: ProviderID("sftp")) else {
             activePane.report("\(trimmed) is not an address Basil can connect to")
             return nil
@@ -420,9 +424,9 @@ extension MainWindowController {
     /// connection uses it (Dropbox revokes its sign-in), after its open connection is closed.
     func forgetConnection(_ target: RemoteTarget, remaining: [RemoteTarget]) {
         guard let connector = providers.connector(for: target.service) else { return }
-        if !connector.usesServerAddress, let user = target.user,
+        if !connector.usesServerAddress, !target.host.isEmpty,
            !remaining.contains(where: { $0.service == target.service && $0.host == target.host }),
-           let open = providers.openConnections.first(where: { $0.location.provider == target.service && $0.location.instance == user }) {
+           let open = providers.openConnections.first(where: { $0.location.provider == target.service && $0.location.instance == target.host }) {
             disconnect(open)
         }
         Task { await connector.forget(target, remaining: remaining) }

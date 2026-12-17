@@ -78,7 +78,7 @@ final class SyncWindowController: NSWindowController, NSWindowDelegate, NSTableV
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     static func text(for folder: VFSPath) -> String {
-        folder.location == .local ? folder.path : folder.description
+        folder.location == .local ? folder.path : folder.displayDescription
     }
 
     /// Shows the window with the two panes' folders (unless it is comparing) and the focus in the left field.

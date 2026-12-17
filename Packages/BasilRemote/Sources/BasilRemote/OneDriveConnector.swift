@@ -75,7 +75,8 @@ public struct OneDriveConnector: RemoteConnector {
         updated.user = account.email
         updated.port = nil
         updated.authentication = .automatic
-        let provider = OneDriveProvider(client: client, tokens: tokens, hosts: auth.hosts, email: account.email,
+        let provider = OneDriveProvider(client: client, tokens: tokens, hosts: auth.hosts, userID: account.userID,
+                                        email: account.email,
                                         displayName: account.name, driveID: account.driveID, rootID: account.rootID,
                                         business: account.business, signedInTarget: updated == target ? nil : updated)
         var start = target.path?.trimmingCharacters(in: .whitespaces) ?? ""

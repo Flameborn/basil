@@ -61,7 +61,7 @@ final class PathBar: ThemedBox {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func show(_ directory: VFSPath) {
-        setAccessibilityValue(directory.description)
+        setAccessibilityValue(directory.displayDescription)
         let new = Self.segments(of: directory)
         guard new != segments else { return restyle() }
         segments = new
@@ -141,7 +141,7 @@ final class PathBar: ThemedBox {
             root = .local(volume.path)
             result.append(Segment(title: volume.name, path: root))
         } else {
-            let instance = directory.location.instance
+            let instance = directory.location.displayInstance
             result.append(Segment(title: instance.isEmpty ? directory.location.provider.rawValue : instance, path: root))
         }
         var current = root

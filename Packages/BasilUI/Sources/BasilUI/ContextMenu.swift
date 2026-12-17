@@ -89,7 +89,7 @@ extension VFSPath {
         if let container = location.container {
             return isRoot ? container.clipboardPath : container.clipboardPath + path
         }
-        return location == .local ? path : description
+        return location == .local ? path : displayDescription
     }
 }
 

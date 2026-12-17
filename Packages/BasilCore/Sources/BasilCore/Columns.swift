@@ -121,7 +121,7 @@ public struct ColumnDefinition: Sendable {
 
         /// `folder` below `namesRelativeTo`, also through archives ("Alpha/pack.zip/docs").
         private func relative(_ folder: VFSPath) -> String {
-            guard let base = namesRelativeTo else { return folder.description }
+            guard let base = namesRelativeTo else { return folder.displayDescription }
             if folder == base { return "" }
             if folder.hasPrefix(base) {
                 return folder.components.dropFirst(base.components.count).joined(separator: "/")
@@ -131,7 +131,7 @@ public struct ColumnDefinition: Sendable {
                 let parts = ([outer, archive.name] + folder.components).filter { !$0.isEmpty }
                 return parts.joined(separator: "/")
             }
-            return folder.location == .local ? folder.path : folder.description
+            return folder.location == .local ? folder.path : folder.displayDescription
         }
 
         public func annotation(_ column: ColumnID, for item: FileItem) -> String? {

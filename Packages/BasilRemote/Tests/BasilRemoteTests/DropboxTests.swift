@@ -195,7 +195,32 @@ private final class Monitor: TransferMonitor {
         // The saved connection learns the account.
         let target = try #require(s.provider.signedInTarget)
         #expect(target.host == s.fake.accountID && target.user == "tester@example.com")
-        #expect(s.provider.location == ProviderLocation(provider: .dropbox, instance: "tester@example.com"))
+        #expect(s.provider.location == ProviderLocation(provider: .dropbox, instance: s.fake.accountID))
+        #expect(s.root.displayDescription == "dropbox://tester@example.com/")
+    }
+
+    /// Dropbox lets several accounts share an email: each is its own connection, named by its
+    /// account ID, and the names shown tell them apart.
+    @Test func twoAccountsWithOneEmailStayApart() async throws {
+        let s = try await setUp()
+        let other = "dbid:AAAsecondaccount"
+        s.fake.state.withLock { $0.nextAccountID = other }
+        let start = try await s.registry.connect(RemoteTarget(service: .dropbox, host: ""), prompts: FakeBrowserPrompts(s.fake))
+        #expect(start.location == ProviderLocation(provider: .dropbox, instance: other))
+        let second = try #require(try s.registry.provider(for: start.location) as? DropboxProvider)
+        #expect(second !== s.provider)
+        #expect(second.signedInTarget?.host == other && second.signedInTarget?.user == "tester@example.com")
+        #expect(s.secrets.secret(for: "dropbox:\(other)") != s.secrets.secret(for: "dropbox:\(s.fake.accountID)"))
+        // Both personal: the account ID tells them apart.
+        #expect(s.provider.connectionTitle == "Dropbox (tester@example.com (\(s.fake.accountID)))")
+        #expect(start.displayDescription == "dropbox://tester@example.com (\(other))/")
+        // The second account's saved connection reconnects to it, not to the first.
+        let saved = try #require(second.signedInTarget)
+        await s.registry.disconnect(start.location)
+        #expect(LocationNames.name(of: s.provider.location) == "tester@example.com")
+        s.fake.state.withLock { $0.nextAccountID = nil }
+        let again = try await s.registry.connect(saved, prompts: FakeBrowserPrompts(s.fake, giveUp: true))
+        #expect(again.location.instance == other)
     }
 
     @Test func aSavedAccountConnectsWithoutTheBrowser() async throws {
@@ -205,7 +230,7 @@ private final class Monitor: TransferMonitor {
         let prompts = FakeBrowserPrompts(s.fake, giveUp: true)
         let start = try await s.registry.connect(saved, prompts: prompts)
         #expect(prompts.signIns.withLock { $0.isEmpty })
-        #expect(start.location.instance == "tester@example.com")
+        #expect(start.location.instance == s.fake.accountID)
         let provider = try #require(try s.registry.provider(for: start.location) as? DropboxProvider)
         #expect(provider.signedInTarget == nil)
     }

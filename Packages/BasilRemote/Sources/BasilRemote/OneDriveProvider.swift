@@ -50,13 +50,17 @@ public final class OneDriveProvider: WritableProvider, ConnectedProvider, Shared
     /// Uploads that went through a temporary file (tests).
     let spooledUploads = Mutex(0)
 
-    public var connectionTitle: String { "OneDrive (\(email))" }
+    public var connectionTitle: String { "OneDrive (\(LocationNames.name(of: location) ?? email))" }
+    public var locationName: String? { email }
+    /// A personal and a work or school account can have the same email.
+    public var locationDetail: String? { business ? "work or school" : "personal" }
     public var homeDirectory: VFSPath { VFSPath(location: location, path: "/") }
     public var capabilities: ProviderCapabilities {
         [.read, .write, .randomAccessRead, .rename, .clone, .setDates, .trash]
     }
 
-    init(client: HTTPClient, tokens: MicrosoftTokens, hosts: MicrosoftHosts, email: String, displayName: String,
+    init(client: HTTPClient, tokens: MicrosoftTokens, hosts: MicrosoftHosts, userID: String, email: String,
+         displayName: String,
          driveID: String, rootID: String, business: Bool, signedInTarget: RemoteTarget?) {
         self.client = client
         self.tokens = tokens
@@ -67,7 +71,9 @@ public final class OneDriveProvider: WritableProvider, ConnectedProvider, Shared
         self.rootID = rootID
         self.business = business
         self.signedInTarget = signedInTarget
-        location = ProviderLocation(provider: .oneDrive, instance: email)
+        // Named by the Graph user ID, not the email (a personal and a work account can share
+        // one); the path bar and messages show the email (`locationName`).
+        location = ProviderLocation(provider: .oneDrive, instance: userID)
     }
 
     public func disconnect() async { client.close() }

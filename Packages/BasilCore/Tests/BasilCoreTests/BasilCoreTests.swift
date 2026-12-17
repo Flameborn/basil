@@ -566,3 +566,38 @@ import Testing
         #expect(s.editorRules.isEmpty && s.terminalID == "terminal" && s.terminalCommand.isEmpty)
     }
 }
+
+/// Account services were once named by email; several accounts can share one, so their
+/// bookmarks are named by the account ID when settings load.
+@Test func accountBookmarksMoveFromTheEmailToTheAccountID() throws {
+    let dropbox = ProviderID("dropbox")
+    let email = ProviderLocation(provider: dropbox, instance: "tester@example.com")
+    let withTarget = Bookmark(name: "Photos", path: VFSPath(location: email, path: "/Photos"),
+                              target: RemoteTarget(service: dropbox, host: "dbid:one", user: "tester@example.com"))
+    let withoutTarget = Bookmark(name: "Work", path: VFSPath(location: email, path: "/Work"))
+    let sftp = Bookmark(name: "Server", path: VFSPath(location: ProviderLocation(provider: ProviderID("sftp"), instance: "alice"), path: "/"),
+                        target: RemoteTarget(service: ProviderID("sftp"), host: "dbid:x", user: "alice"))
+    var settings = BasilSettings()
+    settings.bookmarks = [withTarget, withoutTarget, sftp]
+    settings.connections = [SavedConnection(name: "Mine", target: RemoteTarget(service: dropbox, host: "dbid:one", user: "Tester@example.com"))]
+    let loaded = try JSONDecoder().decode(BasilSettings.self, from: JSONEncoder().encode(settings))
+    #expect(loaded.bookmarks[0].path == VFSPath(location: ProviderLocation(provider: dropbox, instance: "dbid:one"), path: "/Photos"))
+    #expect(loaded.bookmarks[1].path.location.instance == "dbid:one")
+    #expect(loaded.bookmarks[2] == sftp)
+
+    // Two saved accounts with that email: a bookmark without a target cannot be placed.
+    settings.connections.append(SavedConnection(name: "Team", target: RemoteTarget(service: dropbox, host: "dbid:two", user: "tester@example.com")))
+    let ambiguous = try JSONDecoder().decode(BasilSettings.self, from: JSONEncoder().encode(settings))
+    #expect(ambiguous.bookmarks[0].path.location.instance == "dbid:one")
+    #expect(ambiguous.bookmarks[1].path.location.instance == "tester@example.com")
+}
+
+@Test func locationNamesAreShownButNotUsedAsKeys() {
+    let location = ProviderLocation(provider: ProviderID("dropbox"), instance: "dbid:names-test")
+    let path = VFSPath(location: location, path: "/a")
+    #expect(path.displayDescription == "dropbox://dbid:names-test/a")
+    LocationNames.set("tester@example.com", for: location)
+    defer { LocationNames.set(nil, for: location) }
+    #expect(path.displayDescription == "dropbox://tester@example.com/a")
+    #expect(path.description == "dropbox://dbid:names-test/a")
+}

@@ -210,10 +210,40 @@ public struct BasilSettings: Codable, Equatable, Sendable {
             views[full].columns.insert(ColumnSpec(.git), at: after)
         }
         viewsVersion = Self.currentViewsVersion
+        bookmarks = bookmarks.map { Self.accountLocation($0, connections: connections) }
         // Built-in views must always exist.
         for builtin in ListView.defaults where !views.contains(where: { $0.id == builtin.id }) {
             views.append(builtin)
         }
+    }
+
+    /// Services told apart by account ID; their locations were once named by the account's email.
+    static let accountServices: Set<String> = ["dropbox", "gdrive", "onedrive"]
+
+    /// A bookmark of an account service folder from when its location was named by the email:
+    /// named by the account ID its target holds, or that of the one saved connection with that
+    /// email (several accounts can share an email; with more than one it stays as it is).
+    static func accountLocation(_ bookmark: Bookmark, connections: [SavedConnection]) -> Bookmark {
+        let location = bookmark.path.location
+        guard location.container == nil, accountServices.contains(location.provider.rawValue) else { return bookmark }
+        let email = location.instance.lowercased()
+        func matches(_ target: RemoteTarget) -> Bool {
+            target.service == location.provider && !target.host.isEmpty && target.user?.lowercased() == email
+                && target.host != location.instance
+        }
+        let account: String
+        if let target = bookmark.target {
+            guard matches(target) else { return bookmark }
+            account = target.host
+        } else {
+            let found = Set(connections.map(\.target).filter(matches).map(\.host))
+            guard found.count == 1, let only = found.first else { return bookmark }
+            account = only
+        }
+        var moved = bookmark
+        moved.path = VFSPath(location: ProviderLocation(provider: location.provider, instance: account),
+                             path: bookmark.path.path)
+        return moved
     }
 
     public func view(id: String) -> ListView {
