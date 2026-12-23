@@ -38,8 +38,10 @@ enum BuiltinMenus {
                 + c("pane.parent", "go.root")),
             .submenu("Locations", c("pane.locations", "pane.locationsLeft", "pane.locationsRight") + [.separator]
                 + c("volume.eject")),
-            .submenu("Git", c("git.commit", "git.branches", "git.log", "git.fileLog", "git.blame") + [.separator]
-                + c("git.pull", "git.push", "git.fetch")),
+            .submenu("Git", c("git.commit", "git.branches", "git.tags", "git.stash", "git.stashes") + [.separator]
+                + c("git.log", "git.fileLog", "git.blame") + [.separator]
+                + c("git.pull", "git.push", "git.fetch", "git.remotes") + [.separator]
+                + c("git.ignore", "git.init", "git.clone")),
             .separator,
         ] + c("tools.commandPalette", "tools.findFiles", "tools.diskUsage", "tools.sync") + [.separator]
             + c("pane.switch", "pane.swapFolders", "pane.swap", "pane.sameFolder", "pane.openInLeft", "pane.openInRight") + [.separator]

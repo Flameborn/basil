@@ -10,6 +10,8 @@ import BasilVFS
 ///   Space stages or unstages the selected rows (several with Shift or Cmd).
 /// - Diff: the cursor file against the last commit, one row per line ("Added, line 12: ...").
 /// - Message, Amend last commit (fills in the last message), Push after committing (remembered).
+/// - While files have conflicts, or a merge, revert, cherry-pick or rebase is unfinished: Use
+///   Ours, Use Theirs (ask; queue items), Mark Resolved (as Space does), Continue and Abort.
 /// - Buttons: Stage All, Discard Changes (asks; a queue item), Commit (Cmd+Return), Close (Escape).
 ///
 /// Staging and committing run at once (only git's database changes); Discard and Push are
@@ -36,6 +38,7 @@ final class CommitWindowController: NSWindowController, NSWindowDelegate, NSTabl
     private let git: GitService
     private weak var controller: MainWindowController?
     private var status = GitStatus()
+    private var unfinished: GitUnfinished?
     private var changes: [GitStatus.Entry] = []
     private var diff: GitDiff?
     private var loadGeneration = 0
@@ -52,6 +55,12 @@ final class CommitWindowController: NSWindowController, NSWindowDelegate, NSTabl
     private let stageAllButton = NSButton(title: "Stage All", target: nil, action: nil)
     private let discardButton = NSButton(title: "Discard Changes...", target: nil, action: nil)
     private let commitButton = NSButton(title: "Commit", target: nil, action: nil)
+    private let oursButton = NSButton(title: "Use Ours...", target: nil, action: nil)
+    private let theirsButton = NSButton(title: "Use Theirs...", target: nil, action: nil)
+    private let resolvedButton = NSButton(title: "Mark Resolved", target: nil, action: nil)
+    private let continueButton = NSButton(title: "Continue", target: nil, action: nil)
+    private let abortButton = NSButton(title: "Abort", target: nil, action: nil)
+    private let conflictBar = NSStackView()
     private let closeButton = NSButton(title: "Close", target: nil, action: nil)
 
     private init(root: String, git: GitService, controller: MainWindowController) {
@@ -156,7 +165,19 @@ final class CommitWindowController: NSWindowController, NSWindowDelegate, NSTabl
         buttons.orientation = .horizontal
         buttons.spacing = 10
 
-        let stack = NSStackView(views: [summary, split, messageTitle, messageScroll, options, buttons])
+        for (button, action) in [(oursButton, #selector(useOurs)), (theirsButton, #selector(useTheirs)),
+                                 (resolvedButton, #selector(markResolved)), (continueButton, #selector(continueUnfinished)),
+                                 (abortButton, #selector(abortUnfinished))] {
+            button.target = self
+            button.action = action
+            conflictBar.addArrangedSubview(button)
+        }
+        resolvedButton.setAccessibilityHelp("Space in the list of changes")
+        conflictBar.orientation = .horizontal
+        conflictBar.spacing = 10
+        conflictBar.isHidden = true
+
+        let stack = NSStackView(views: [summary, split, conflictBar, messageTitle, messageScroll, options, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
@@ -224,7 +245,9 @@ final class CommitWindowController: NSWindowController, NSWindowDelegate, NSTabl
         Task {
             do {
                 let status = try await git.status(root: root, ignored: false, untrackedFiles: true)
+                let unfinished = await git.unfinished(root: root)
                 guard generation == loadGeneration else { return }
+                self.unfinished = unfinished
                 apply(status)
             } catch {
                 guard generation == loadGeneration else { return }
@@ -261,6 +284,9 @@ final class CommitWindowController: NSWindowController, NSWindowDelegate, NSTabl
             }
         }
         if status.branch.commit == nil { parts.append("no commits yet") }
+        if let unfinished { parts.append("\(unfinished.name) in progress") }
+        let conflicts = changes.filter { $0.change == .conflict }.count
+        if conflicts > 0 { parts.append(count(conflicts, "conflict")) }
         let staged = changes.filter { $0.staging != .notStaged }.count
         parts.append(changes.isEmpty ? "no changes" : "\(count(changes.count, "change")), \(staged) staged")
         return parts.joined(separator: ", ")
@@ -314,6 +340,20 @@ final class CommitWindowController: NSWindowController, NSWindowDelegate, NSTabl
         discardButton.isEnabled = selected
         commitButton.isEnabled = any || amendBox.state == .on
         amendBox.isEnabled = hasCommit
+        let conflicts = changes.contains { $0.change == .conflict }
+        let selectedConflict = !selectedConflicts.isEmpty
+        conflictBar.isHidden = !conflicts && unfinished == nil
+        for button in [oursButton, theirsButton, resolvedButton] {
+            button.isHidden = !conflicts
+            button.isEnabled = selectedConflict
+        }
+        continueButton.isHidden = unfinished == nil
+        abortButton.isHidden = unfinished == nil
+        continueButton.isEnabled = !conflicts
+        if let unfinished {
+            continueButton.title = "Continue \(unfinished.title)"
+            abortButton.title = "Abort \(unfinished.title)..."
+        }
     }
 
     // MARK: Tables
@@ -376,13 +416,15 @@ final class CommitWindowController: NSWindowController, NSWindowDelegate, NSTabl
         let what = entries.count == 1 ? (entries[0].path as NSString).lastPathComponent : count(entries.count, "file")
         let git = git, root = root, hasCommit = hasCommit
         Task {
+            guard await confirmNoMarkers(in: entries) else { return }
             do {
                 if unstage {
                     try await git.unstage(paths, root: root, hasCommit: hasCommit)
                 } else {
                     try await git.stage(paths, root: root)
                 }
-                announce("\(unstage ? "Unstaged" : "Staged") \(what)")
+                let resolved = entries.allSatisfy { $0.change == .conflict }
+                announce("\(unstage ? "Unstaged" : resolved ? "Resolved" : "Staged") \(what)")
                 changed()
             } catch {
                 announce("Could not \(unstage ? "unstage" : "stage") \(what): \(error.localizedDescription)")
@@ -391,10 +433,12 @@ final class CommitWindowController: NSWindowController, NSWindowDelegate, NSTabl
     }
 
     @objc private func stageAll() {
-        let paths = changes.filter { $0.staging != .staged }.flatMap(\.paths)
+        let entries = changes.filter { $0.staging != .staged }
+        let paths = entries.flatMap(\.paths)
         guard !paths.isEmpty else { return }
         let git = git, root = root
         Task {
+            guard await confirmNoMarkers(in: entries) else { return }
             do {
                 try await git.stage(paths, root: root)
                 announce("Staged all changes")
@@ -402,6 +446,72 @@ final class CommitWindowController: NSWindowController, NSWindowDelegate, NSTabl
             } catch {
                 announce("Could not stage: \(error.localizedDescription)")
             }
+        }
+    }
+
+    // MARK: Conflicts
+
+    private var selectedConflicts: [GitStatus.Entry] { selectedEntries.filter { $0.change == .conflict } }
+
+    /// Staging a file with a conflict marks it resolved: asks when the lines git marks the
+    /// conflict with are still in it.
+    private func confirmNoMarkers(in entries: [GitStatus.Entry]) async -> Bool {
+        let paths = entries.filter { $0.change == .conflict }.map(\.path)
+        guard !paths.isEmpty else { return true }
+        let root = root
+        let marked = await Task.detached { paths.filter { GitService.hasConflictMarkers($0, root: root) } }.value
+        guard !marked.isEmpty else { return true }
+        guard let window, let controller else { return false }
+        return await controller.confirmGit("\(marked.count == 1 ? marked[0] : count(marked.count, "file")) still \(marked.count == 1 ? "has" : "have") conflict markers",
+                                           info: "The lines with which Git marks the two versions are still there. Edit the file so that only the right version is left, or use ours or theirs.",
+                                           action: "Mark Resolved Anyway", warning: true, in: window)
+    }
+
+    @objc private func markResolved() {
+        let entries = selectedConflicts
+        guard !entries.isEmpty else { return }
+        let what = entries.count == 1 ? (entries[0].path as NSString).lastPathComponent : count(entries.count, "file")
+        let git = git, root = root
+        Task {
+            guard await confirmNoMarkers(in: entries) else { return }
+            do {
+                try await git.stage(entries.map(\.path), root: root)
+                announce("Resolved \(what)")
+                changed()
+            } catch {
+                announce("Could not mark \(what) resolved: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    @objc private func useOurs() { use(.ours) }
+    @objc private func useTheirs() { use(.theirs) }
+
+    private func use(_ side: GitSide) {
+        let paths = selectedConflicts.map(\.path)
+        guard !paths.isEmpty, let window, let controller else { return }
+        let sides = GitUnfinished.sides(unfinished)
+        let what = paths.count == 1 ? paths[0] : count(paths.count, "file")
+        Task {
+            guard await controller.confirmGit("Use \(side == .ours ? "ours" : "theirs") for \(what)?",
+                                              info: "Takes \(side == .ours ? sides.ours : sides.theirs) whole and marks the conflict resolved. The other version and your edits to the file since the conflict are dropped. If that side deleted the file, it is deleted.",
+                                              action: side == .ours ? "Use Ours" : "Use Theirs", in: window) else { return }
+            controller.queueGit(GitTreeOperation(.resolve(paths, side), root: root, git: git))
+        }
+    }
+
+    @objc private func continueUnfinished() {
+        guard let unfinished else { return }
+        controller?.queueGit(GitTreeOperation(.continueUnfinished(unfinished), root: root, git: git))
+    }
+
+    @objc private func abortUnfinished() {
+        guard let unfinished, let window, let controller else { return }
+        Task {
+            guard await controller.confirmGit("Abort the \(unfinished.name)?",
+                                              info: "Everything goes back to how it was before the \(unfinished.name). Conflicts you resolved are lost.",
+                                              action: "Abort \(unfinished.title)", warning: true, in: window) else { return }
+            controller.queueGit(GitTreeOperation(.abort(unfinished), root: root, git: git))
         }
     }
 

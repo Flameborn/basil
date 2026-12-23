@@ -164,6 +164,9 @@ final class LogWindowController: NSWindowController, NSWindowDelegate, NSTableVi
 
     private let root: String
     private let path: String?
+    /// A branch other than the current one, opened from the Branches window.
+    private let branch: GitBranch?
+    private var loadGeneration = 0
     private let git: GitService
     private weak var controller: MainWindowController?
     private var commits: [GitCommit] = []
@@ -180,16 +183,21 @@ final class LogWindowController: NSWindowController, NSWindowDelegate, NSTableVi
     fileprivate let commitsTable = CompareTableView()
     private let filesTable = CompareTableView()
     private let messageView = NSTextView()
+    private let revertButton = NSButton(title: "Revert Commit...", target: nil, action: nil)
+    private let pickButton = NSButton(title: "Cherry-Pick Commit...", target: nil, action: nil)
+    private let branchButton = NSButton(title: "New Branch Here...", target: nil, action: nil)
+    private let copyButton = NSButton(title: "Copy Hash", target: nil, action: nil)
 
-    init(root: String, path: String?, git: GitService, controller: MainWindowController) {
+    init(root: String, path: String?, branch: GitBranch? = nil, git: GitService, controller: MainWindowController) {
         self.root = root
         self.path = path
+        self.branch = branch
         self.git = git
         self.controller = controller
         let window = CompareNSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
                                      styleMask: [.titled, .closable, .resizable, .miniaturizable],
                                      backing: .buffered, defer: false)
-        window.title = "Log of \(((path ?? root) as NSString).lastPathComponent)"
+        window.title = "Log of \(branch?.name ?? ((path ?? root) as NSString).lastPathComponent)"
         window.basilAutosave("BasilLogWindow")
         window.contentMinSize = NSSize(width: 760, height: 480)
         super.init(window: window)
@@ -211,6 +219,11 @@ final class LogWindowController: NSWindowController, NSWindowDelegate, NSTableVi
     }
 
     func windowWillClose(_ notification: Notification) { Self.openWindows.remove(self) }
+
+    /// Rereads every open Log window without a word; the cursor stays on its commit.
+    static func refreshAll() {
+        for window in openWindows { window.load(quietly: true) }
+    }
 
     private func build() {
         guard let content = window?.contentView else { return }
@@ -254,8 +267,17 @@ final class LogWindowController: NSWindowController, NSWindowDelegate, NSTableVi
         openButton.setAccessibilityHelp("Return in the list of changed files")
         let close = NSButton(title: "Close", target: self, action: #selector(closeWindow))
         close.setAccessibilityHelp("Escape")
-        let buttons = NSStackView(views: [openButton, NSView(), close])
+        for (button, action, help) in [(revertButton, #selector(revertCommit), nil), (pickButton, #selector(cherryPick), nil),
+                                       (branchButton, #selector(newBranchHere), nil),
+                                       (copyButton, #selector(copyHash), "Cmd+C in the list of commits")] as [(NSButton, Selector, String?)] {
+            button.target = self
+            button.action = action
+            button.isEnabled = false
+            if let help { button.setAccessibilityHelp(help) }
+        }
+        let buttons = NSStackView(views: [openButton, revertButton, pickButton, branchButton, copyButton, NSView(), close])
         buttons.orientation = .horizontal
+        buttons.spacing = 10
 
         let stack = NSStackView(views: [summary, split, buttons])
         stack.orientation = .vertical
@@ -302,23 +324,37 @@ final class LogWindowController: NSWindowController, NSWindowDelegate, NSTableVi
         return scroll
     }
 
-    private func load() {
+    private func load(quietly: Bool = false) {
+        loadGeneration += 1
+        let generation = loadGeneration
         let git = git, root = root, path = path, limit = limit
+        let revision = branch.map { ($0.isRemote ? "refs/remotes/" : "refs/heads/") + $0.name }
         Task {
             do {
-                commits = try await git.log(root: root, path: path, limit: limit)
-                let what = path ?? (root as NSString).lastPathComponent
+                let new = try await git.log(root: root, path: path, revision: revision, limit: limit)
+                guard generation == loadGeneration else { return }
+                if quietly, new == commits { return }
+                let old = selectedCommit?.hash
+                commits = new
+                let what = branch?.name ?? path ?? (root as NSString).lastPathComponent
                 var text = commits.isEmpty ? "\(what): no commits" : "\(what): \(commits.count) commit\(commits.count == 1 ? "" : "s")"
                 if commits.count == limit { text += ", the newest \(limit) are shown" }
                 summary.stringValue = text
                 commitsTable.reloadData()
-                if !commits.isEmpty { commitsTable.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
-                controller?.announce(text)
+                let row = old.flatMap { hash in commits.firstIndex { $0.hash == hash } } ?? 0
+                if !commits.isEmpty { commitsTable.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
+                updateButtons()
+                if !quietly { controller?.announce(text) }
             } catch {
+                guard generation == loadGeneration else { return }
                 summary.stringValue = "Could not read the log: \(error.localizedDescription)"
-                controller?.announce(summary.stringValue)
+                if !quietly { controller?.announce(summary.stringValue) }
             }
         }
+    }
+
+    private func updateButtons() {
+        for button in [revertButton, pickButton, branchButton, copyButton] { button.isEnabled = selectedCommit != nil }
     }
 
     private var selectedCommit: GitCommit? { commits[safe: commitsTable.selectedRow] }
@@ -379,6 +415,59 @@ final class LogWindowController: NSWindowController, NSWindowDelegate, NSTableVi
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard (notification.object as? NSTableView) === commitsTable else { return }
         loadFiles()
+        updateButtons()
+    }
+
+    // MARK: Actions on the selected commit
+
+    /// Revert and cherry-pick make a commit on the current branch (queue items). Conflicts are
+    /// resolved in the Commit window.
+    @objc private func revertCommit() { commitChange(reverts: true) }
+    @objc private func cherryPick() { commitChange(reverts: false) }
+
+    private func commitChange(reverts: Bool) {
+        guard let commit = selectedCommit, let window, let controller else { return }
+        let git = git, root = root
+        Task {
+            let current = await git.currentBranch(root: root) ?? "the current commit"
+            do {
+                // Only a commit of the branch can be undone on it, only another one brought to it.
+                let has = try await git.currentBranchHas(commit.hash, root: root)
+                if reverts, !has { return controller.announce("\(commit.shortHash) is not in \(current), so there is nothing to revert") }
+                if !reverts, has { return controller.announce("\(commit.shortHash) is in \(current) already") }
+            } catch {
+                return controller.announce("Could not ask Git: \(error.localizedDescription)")
+            }
+            var info = "\(commit.subject)\n\n" + (reverts ? "A new commit on \(current) undoes its changes." : "A new commit on \(current) makes the same changes.")
+            if commit.parents.count > 1 { info += " This is a merge: everything it brought in counts." }
+            guard await controller.confirmGit(reverts ? "Revert \(commit.shortHash)?" : "Cherry-pick \(commit.shortHash) into \(current)?",
+                                              info: info, action: reverts ? "Revert" : "Cherry-Pick", in: window) else { return }
+            controller.queueGit(GitTreeOperation(reverts ? .revert(commit) : .cherryPick(commit), root: root, git: git))
+        }
+    }
+
+    @objc private func newBranchHere() {
+        guard let commit = selectedCommit, let window, let controller else { return }
+        let git = git, root = root
+        Task {
+            guard let (name, switches) = await controller.askNewBranch(from: commit.shortHash, root: root, git: git, in: window) else { return }
+            do {
+                try await git.createBranch(name, at: commit.hash, root: root)
+            } catch {
+                return controller.announce("Could not create \(name): \(error.localizedDescription)")
+            }
+            controller.announce("Created \(name)")
+            controller.gitStateChanged()
+            // Switching to another commit changes files, so it is a queue item.
+            if switches { controller.queueGit(GitBranchOperation(.checkout(GitBranch(local: name)), root: root, git: git)) }
+        }
+    }
+
+    @objc private func copyHash() {
+        guard let commit = selectedCommit else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(commit.hash, forType: .string)
+        controller?.announce("Hash copied")
     }
 
     @objc private func openFileDiff() {
@@ -406,6 +495,7 @@ final class LogWindowController: NSWindowController, NSWindowDelegate, NSTableVi
         switch chord {
         case KeyChord(.escape), KeyChord(.character("w"), .command): closeWindow()
         case KeyChord(.enter) where window?.firstResponder === filesTable: openFileDiff()
+        case KeyChord(.character("c"), .command) where window?.firstResponder === commitsTable: copyHash()
         default: return false
         }
         return true

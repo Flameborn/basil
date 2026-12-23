@@ -2,6 +2,11 @@
 
 ## Current state (2026-12-23)
 
+More Git commands (2026-12-23, requested):
+- Commands > Git also has Tags, Stash Changes, Stashes, Remotes, Add to .gitignore, Create Repository and Clone Repository (Stash Changes and Add to .gitignore are in the context menu too). The Log window has Revert, Cherry-Pick, New Branch Here and Copy Hash; the Branches window has Show Log. The Commit window helps out of conflicts: Use Ours, Use Theirs, Mark Resolved, Continue, Abort.
+- Cancelling a Git queue item now stops git. It did not before: the queue cancels through its gate, which the running git never saw, and git had inherited the blocked signals of the dispatch thread it was started from.
+- Next: the user trying these with VoiceOver.
+
 Interrupting speech, keys in text fields, First Setup and Settings (2026-12-23, requested):
 - Every reply to a key or menu command in the panes now cuts off VoiceOver (`announceImmediately`), not only the ones that changed nothing: Count Files, folder sizes, sorting, views, hidden files, Reread, copied paths and links, tab lock, selection messages, pane errors. A reload that leaves the cursor on the same item keeps the message (`PaneTableView.spokenMessageItem`). Still announcements: messages followed by another folder or a cursor move (tab switches, Swap Folders, Branch View's result, "N shown" after the quick filter), Bookmark added, and results that arrive on their own (queue items, ejecting, disconnecting). Not yet tried by the user with VoiceOver.
 - Option+Left and Option+Right in a text field of another window ran Back and Forward: AppKit fires menu items even when `menuHasKeyEquivalent` says no. `CommandMenuBar` now lets those keys pass (see CLAUDE.md, Menus).
@@ -151,6 +156,8 @@ Also on 2026-11-22: a TC-style pane context menu (right click, VO+Shift+M, Shift
 
 ## Decisions log
 
+- 2026-12-23 (user): Git gets Create Repository (a sheet with the first branch's name and a checkbox for the Commit window; refused at the top of a repository, asks inside another one), Clone, Add to .gitignore, Remotes, Stash, Tags, actions in the Log window and conflict help in the Commit window.
+- 2026-12-23 (Claude, change if wrong): no default keys, as for the other Git commands. Opening the Commit window after Create Repository is ticked at first; Include untracked files in Stash Changes is not (git's default). Return in the Stashes window shows the diff (nothing changes by accident), in Tags it checks out (asks first), in Remotes it changes the URL. Add to .gitignore writes the exact path into the .gitignore at the repository's top, not a pattern such as *.log. Revert is refused for commits the current branch does not have and Cherry-Pick for those it has, so the Branches window got Show Log to reach other branches' commits. URLs with a password in them are refused (git would get it on its command line) and Basil asks for the login instead. Conflicts do not open the Commit window by themselves; the message names it.
 - 2026-12-23 (user): connecting and disconnecting have configurable sounds like queue items; Start menu shell commands speak their output; a new file (Shift+F4) on a server is uploaded after a save without asking, after a check that nobody else made it there meanwhile.
 - 2026-12-23 (user): the spoken result of a shell command cuts off VoiceOver, like "Only one tab".
 - 2026-12-23 (user): a command that worked speaks only its output, without "Finished" in front (said only when it printed nothing).
@@ -607,6 +614,7 @@ Also on 2026-11-22: a TC-style pane context menu (right click, VO+Shift+M, Shift
 - [x] Pull / push / fetch as queue items with the GIT_ASKPASS login sheet (2026-11-24)
 - [x] Branches window (local and remote, checkout, new, rename, delete, merge) (2026-11-24)
 - [x] Log (repository or one file, changed files, diff in a commit) and Blame windows (2026-11-24)
+- [x] Create and Clone Repository, .gitignore, stashes, tags, remotes, revert and cherry-pick, conflict help (2026-12-23)
 
 ### M7 - Plugins
 - [x] LuaJIT bridge, plugin manifest + loader, API for commands, menus, keys, columns, providers, placeholders, queue items, files, shell and network; Settings > Plugins (2026-11-24)

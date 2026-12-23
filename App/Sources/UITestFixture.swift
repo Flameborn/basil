@@ -136,6 +136,18 @@ enum UITestFixture {
         try run("init", "-q", "-b", "main")
         try run("add", "tracked.txt")
         try run("commit", "-q", "-m", "first")
+        if ProcessInfo.processInfo.environment["BASIL_UITEST_GIT_CONFLICT"] == "1" {
+            // A merge of topic into main, stopped by a conflict in tracked.txt.
+            try run("switch", "-q", "-c", "topic")
+            try Data("topic".utf8).write(to: folder.appendingPathComponent("tracked.txt"))
+            try run("commit", "-q", "-a", "-m", "topic work")
+            try run("switch", "-q", "main")
+            try Data("main".utf8).write(to: folder.appendingPathComponent("tracked.txt"))
+            try run("commit", "-q", "-a", "-m", "main work")
+            // Ends with an error: that is the conflict.
+            try? run("merge", "-q", "topic")
+            return
+        }
         try Data("two".utf8).write(to: folder.appendingPathComponent("tracked.txt"))
         try Data("new".utf8).write(to: folder.appendingPathComponent("new.txt"))
     }

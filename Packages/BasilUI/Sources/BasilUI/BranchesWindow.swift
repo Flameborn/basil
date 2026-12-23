@@ -45,6 +45,7 @@ final class BranchesWindowController: NSWindowController, NSWindowDelegate, NSTa
     private let renameButton = NSButton(title: "Rename Branch...", target: nil, action: nil)
     private let deleteButton = NSButton(title: "Delete Branch...", target: nil, action: nil)
     private let mergeButton = NSButton(title: "Merge into Current...", target: nil, action: nil)
+    private let logButton = NSButton(title: "Show Log", target: nil, action: nil)
     private let fetchButton = NSButton(title: "Fetch", target: nil, action: nil)
     private let closeButton = NSButton(title: "Close", target: nil, action: nil)
 
@@ -100,13 +101,13 @@ final class BranchesWindowController: NSWindowController, NSWindowDelegate, NSTa
 
         for (button, action, help) in [(checkoutButton, #selector(checkout), "Return"), (newButton, #selector(newBranch), "Cmd+N"),
                                        (renameButton, #selector(rename), "Shift+F6"), (deleteButton, #selector(delete), "Delete"),
-                                       (mergeButton, #selector(merge), nil), (fetchButton, #selector(fetch), nil),
+                                       (mergeButton, #selector(merge), nil), (logButton, #selector(showLog), nil), (fetchButton, #selector(fetch), nil),
                                        (closeButton, #selector(closeWindow), "Escape")] as [(NSButton, Selector, String?)] {
             button.target = self
             button.action = action
             if let help { button.setAccessibilityHelp(help) }
         }
-        let buttons = NSStackView(views: [checkoutButton, newButton, renameButton, deleteButton, mergeButton, fetchButton,
+        let buttons = NSStackView(views: [checkoutButton, newButton, renameButton, deleteButton, mergeButton, logButton, fetchButton,
                                           NSView(), closeButton])
         buttons.orientation = .horizontal
         buttons.spacing = 10
@@ -170,6 +171,7 @@ final class BranchesWindowController: NSWindowController, NSWindowDelegate, NSTa
         checkoutButton.isEnabled = branch.map { !$0.isCurrent } ?? false
         renameButton.isEnabled = branch.map { !$0.isRemote } ?? false
         deleteButton.isEnabled = branch.map { !$0.isRemote && !$0.isCurrent } ?? false
+        logButton.isEnabled = branch != nil
         mergeButton.isEnabled = branch.map { !$0.isCurrent } ?? false && currentName != nil
     }
 
@@ -237,38 +239,25 @@ final class BranchesWindowController: NSWindowController, NSWindowDelegate, NSTa
         }
     }
 
+    /// The selected branch's commits (its Log window can cherry-pick them into the current one).
+    @objc private func showLog() {
+        guard let branch = selectedBranch, let controller else { return }
+        LogWindowController(root: root, path: nil, branch: branch, git: git, controller: controller).show()
+    }
+
     @objc private func fetch() {
         controller?.queueGitRemote(.fetch, root: root)
     }
 
     @objc private func newBranch() {
         guard let window, let controller else { return }
-        let alert = NSAlert()
-        alert.messageText = "New branch from \(currentName ?? "the current commit")"
-        alert.addButton(withTitle: "Create")
-        alert.addButton(withTitle: "Cancel")
-        let field = NSTextField(frame: NSRect(x: 0, y: 30, width: 320, height: 24))
-        field.setAccessibilityLabel("Branch name")
-        let switchBox = NSButton(checkboxWithTitle: "Switch to the new branch", target: nil, action: nil)
-        switchBox.frame = NSRect(x: 0, y: 0, width: 320, height: 22)
-        switchBox.state = .on
-        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 54))
-        accessory.addSubview(field)
-        accessory.addSubview(switchBox)
-        alert.accessoryView = accessory
-        alert.window.initialFirstResponder = field
         let git = git, root = root
         Task {
-            let confirmed: Bool = await withCheckedContinuation { continuation in
-                alert.beginSheetModal(for: window) { continuation.resume(returning: $0 == .alertFirstButtonReturn) }
-                alert.window.makeFirstResponder(field)
-            }
-            let name = field.stringValue.trimmingCharacters(in: .whitespaces)
-            guard confirmed, !name.isEmpty else { return }
-            guard await git.isValidBranchName(name, root: root) else { return controller.announce("\(name) is not a valid branch name") }
+            guard let (name, switches) = await controller.askNewBranch(from: currentName ?? "the current commit", root: root,
+                                                                       git: git, in: window) else { return }
             do {
-                try await git.createBranch(name, switchTo: switchBox.state == .on, root: root)
-                controller.announce(switchBox.state == .on ? "Created and switched to \(name)" : "Created \(name)")
+                try await git.createBranch(name, switchTo: switches, root: root)
+                controller.announce(switches ? "Created and switched to \(name)" : "Created \(name)")
                 controller.gitStateChanged()
             } catch {
                 controller.announce("Could not create \(name): \(error.localizedDescription)")

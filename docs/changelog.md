@@ -6,6 +6,15 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+- More Git commands (Commands, Git; none has a default key, assign them in Settings, Keys):
+  - Create Repository makes a Git repository in the current folder. You choose the first branch's name, and the Commit window can open right after.
+  - Clone Repository takes a URL (from the clipboard, if it holds one) and a folder name, and clones into the current folder with progress in the queue.
+  - Add to .gitignore ignores the selected items, and tells you when Git already tracks one of them, because ignoring has no effect then.
+  - Stash Changes puts your changes aside, with an optional message and, if you want, untracked files. The Stashes window shows, applies, pops and drops them.
+  - The Tags window creates, checks out, pushes and deletes tags. The Remotes window adds, renames, fetches and removes remotes and changes their URLs.
+  - The Log window can revert or cherry-pick the selected commit, make a branch there, and copy its hash. Show Log in the Branches window opens another branch's log, to cherry-pick from it.
+  - When a merge, revert, cherry-pick or rebase stops on conflicts, the Commit window says so and offers Use Ours, Use Theirs, Mark Resolved, Continue and Abort. Staging a file that still has conflict markers asks first.
+- Fix: cancelling a pull, push or fetch in the queue now stops Git. Before, Git ran on until it was done.
 - Go to Root (Commands, Go To, or Cmd+Backslash like Total Commander's Ctrl+Backslash): goes to the top of whatever the pane shows, a disk, disk image or mounted share, a server connection, or the archive you are in, with the cursor on the folder you came from. It is in the command palette too. To always land at the top when choosing a volume from the Locations menu, turn on "Go to the root when choosing a volume" in Settings, Navigation and Selection.
 - First Setup: the window that asks for Full Disk Access on the first launch now also offers to install the administrator helper, which Basil needs to copy, move, delete or measure items that belong to the system. It is optional; before, it was only offered when an operation needed it, so people who only used Disk Usage might never have had it.
 - The administrator helper is in Settings, General now (it was in Copying), and can be installed there too, not only removed.

@@ -187,12 +187,14 @@ extension GitService {
     /// Runs git with logins asked through `login` (when an askpass program is set). Git's own
     /// credential helper (osxkeychain) and ssh-agent are still asked first, by git and ssh.
     func outputWithLogin(_ arguments: [String], in directory: String, login: (any GitLogin)?,
-                         input: Data? = nil) async throws -> GitProcess.Output {
-        guard let login, let askPassExecutable else { return try await output(arguments, in: directory, input: input) }
+                         input: Data? = nil, onError: (@Sendable (Data) -> Void)? = nil) async throws -> GitProcess.Output {
+        guard let login, let askPassExecutable else {
+            return try await output(arguments, in: directory, input: input, onError: onError)
+        }
         let server = try GitAskPassServer(login: login)
         defer { server.close() }
         let output = try await output(arguments, in: directory, input: input,
-                                      environment: server.environment(executable: askPassExecutable))
+                                      environment: server.environment(executable: askPassExecutable), onError: onError)
         await login.finished(succeeded: output.succeeded)
         return output
     }

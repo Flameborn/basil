@@ -50,9 +50,11 @@ struct GitProcess: Sendable {
 
     /// Runs git to the end. `input` is written to its standard input (a commit message), which
     /// is closed afterwards.
-    /// `started` gets git's process ID (to stop it when the caller is cancelled).
+    /// `started` gets git's process ID (to stop it when the caller is cancelled); `onError` gets
+    /// standard error as it comes (git's progress), on a thread of its own.
     func run(_ arguments: [String], in directory: URL?, input: Data? = nil,
-             environment extra: [String: String] = [:], started: (pid_t) -> Void = { _ in }) throws -> Output {
+             environment extra: [String: String] = [:], onError: (@Sendable (Data) -> Void)? = nil,
+             started: (pid_t) -> Void = { _ in }) throws -> Output {
         var inPipe: [Int32] = [0, 0], outPipe: [Int32] = [0, 0], errPipe: [Int32] = [0, 0]
         guard pipe(&inPipe) == 0 else { throw POSIXError(.EMFILE) }
         guard pipe(&outPipe) == 0 else { close(inPipe[0]); close(inPipe[1]); throw POSIXError(.EMFILE) }
@@ -72,7 +74,12 @@ struct GitProcess: Sendable {
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
         // A new session: no controlling terminal, so ssh can never open /dev/tty to ask.
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSID))
+        // No blocked signals: this runs on a dispatch thread, which blocks them, and git would
+        // inherit that and never get the SIGTERM of a cancel.
+        var noSignals = sigset_t()
+        sigemptyset(&noSignals)
+        posix_spawnattr_setsigmask(&attributes, &noSignals)
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGMASK))
 
         let argv = [executable.path] + arguments
         let env = Self.environment(extra: extra).map { "\($0.key)=\($0.value)" }
@@ -106,7 +113,7 @@ struct GitProcess: Sendable {
             close(inputFD)
             writer.finish(Data())
         }
-        let errors = Drain.reading(errPipe[0])
+        let errors = Drain.reading(errPipe[0], onData: onError)
         let output = Drain.reading(outPipe[0])
         let stdout = output.wait()
         let stderr = errors.wait()
@@ -145,7 +152,7 @@ struct GitProcess: Sendable {
             return state.withLock { $0 ?? Data() }
         }
 
-        static func reading(_ fd: Int32) -> Drain {
+        static func reading(_ fd: Int32, onData: (@Sendable (Data) -> Void)? = nil) -> Drain {
             let drain = Drain()
             GitProcess.thread {
                 var data = Data()
@@ -155,6 +162,7 @@ struct GitProcess: Sendable {
                     if n < 0, errno == EINTR { continue }
                     if n <= 0 { break }
                     data.append(contentsOf: buffer[0..<n])
+                    onData?(Data(buffer[0..<n]))
                 }
                 close(fd)
                 drain.finish(data)

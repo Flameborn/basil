@@ -20,6 +20,15 @@ public enum GitOperationKinds {
         OperationKindCatalog.register(OperationKindInfo(kind: .gitFetch, name: "Git Fetch", pastTense: "fetched"))
         OperationKindCatalog.register(OperationKindInfo(kind: .gitCheckout, name: "Git Checkout", pastTense: "checked out"))
         OperationKindCatalog.register(OperationKindInfo(kind: .gitMerge, name: "Git Merge", pastTense: "merged"))
+        OperationKindCatalog.register(OperationKindInfo(kind: .gitClone, name: "Git Clone", pastTense: "cloned"))
+        OperationKindCatalog.register(OperationKindInfo(kind: .gitIgnore, name: "Add to .gitignore", pastTense: "ignored"))
+        OperationKindCatalog.register(OperationKindInfo(kind: .gitStash, name: "Git Stash", pastTense: "stashed"))
+        OperationKindCatalog.register(OperationKindInfo(kind: .gitApplyStash, name: "Git Apply Stash", pastTense: "applied"))
+        OperationKindCatalog.register(OperationKindInfo(kind: .gitRevert, name: "Git Revert", pastTense: "reverted"))
+        OperationKindCatalog.register(OperationKindInfo(kind: .gitCherryPick, name: "Git Cherry-Pick", pastTense: "cherry-picked"))
+        OperationKindCatalog.register(OperationKindInfo(kind: .gitResolve, name: "Git Resolve Conflicts", pastTense: "resolved"))
+        OperationKindCatalog.register(OperationKindInfo(kind: .gitContinue, name: "Git Continue", pastTense: "continued"))
+        OperationKindCatalog.register(OperationKindInfo(kind: .gitAbort, name: "Git Abort", pastTense: "aborted"))
     }
 }
 
@@ -101,6 +110,9 @@ public struct GitRemoteOperation: QueueOperation {
         case pull, push, fetch
         /// Pushes a branch that has no upstream yet and makes the remote's branch its upstream.
         case publish(branch: String, remote: String)
+        /// Fetches one remote (the plain fetch asks only the current branch's).
+        case fetchRemote(String)
+        case pushTag(String, remote: String)
 
         var arguments: [String] {
             switch self {
@@ -109,14 +121,16 @@ public struct GitRemoteOperation: QueueOperation {
             case .push: ["push"]
             case .fetch: ["fetch", "--prune"]
             case .publish(let branch, let remote): ["push", "--set-upstream", remote, "refs/heads/\(branch):refs/heads/\(branch)"]
+            case .fetchRemote(let remote): ["fetch", "--prune", "--", remote]
+            case .pushTag(let tag, let remote): ["push", "--", remote, "refs/tags/\(tag):refs/tags/\(tag)"]
             }
         }
 
         var verb: String {
             switch self {
             case .pull: "Pull"
-            case .push: "Push"
-            case .fetch: "Fetch"
+            case .push, .pushTag: "Push"
+            case .fetch, .fetchRemote: "Fetch"
             case .publish: "Publish"
             }
         }
@@ -137,27 +151,37 @@ public struct GitRemoteOperation: QueueOperation {
     public var kind: OperationKind {
         switch action {
         case .pull: .gitPull
-        case .push, .publish: .gitPush
-        case .fetch: .gitFetch
+        case .push, .publish, .pushTag: .gitPush
+        case .fetch, .fetchRemote: .gitFetch
         }
     }
 
     public var title: String {
-        if case .publish(let branch, let remote) = action { return "Publish \(branch) to \(remote)" }
+        switch action {
+        case .publish(let branch, let remote): return "Publish \(branch) to \(remote)"
+        case .pushTag(let tag, let remote): return "Push tag \(tag) to \(remote)"
+        case .fetchRemote(let remote): return "Fetch \(remote)"
+        case .pull, .push, .fetch: break
+        }
         return "\(action.verb) \((root as NSString).lastPathComponent)"
     }
 
     public func run(_ context: OperationContext) async throws {
         try await context.checkpoint()
-        context.progress(nil, action == .pull ? "Pulling" : action == .fetch ? "Fetching" : "Pushing")
-        let output = try await git.outputWithLogin(action.arguments, in: root, login: login)
+        context.progress(nil, kind == .gitPull ? "Pulling" : kind == .gitFetch ? "Fetching" : "Pushing")
+        let git = git, action = action, root = root, login = login
+        let output = try await context.untilCancelled {
+            try await git.outputWithLogin(action.arguments, in: root, login: login)
+        }
         try await context.checkpoint()
         // git writes progress with carriage returns; the last state of each line is kept.
         for line in (output.stderr + output.text).split(whereSeparator: \.isNewline) {
             let last = line.split(separator: "\r").last.map(String.init) ?? ""
             if !last.trimmingCharacters(in: .whitespaces).isEmpty { context.log(last) }
         }
-        guard output.succeeded else { throw GitError(output.message) }
+        guard output.succeeded else {
+            throw action == .pull ? await git.failure(output, root: root) : GitError(output.message)
+        }
         context.progress(1, "Done")
     }
 }
@@ -220,7 +244,7 @@ public struct GitBranchOperation: QueueOperation {
         for line in (output.text + output.stderr).split(whereSeparator: \.isNewline) where !line.trimmingCharacters(in: .whitespaces).isEmpty {
             context.log(String(line))
         }
-        guard output.succeeded else { throw GitError(output.message) }
+        guard output.succeeded else { throw await git.failure(output, root: root) }
         context.progress(1, "Done")
     }
 }

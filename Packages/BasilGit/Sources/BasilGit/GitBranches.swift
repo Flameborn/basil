@@ -16,6 +16,21 @@ public struct GitBranch: Sendable, Equatable, Identifiable {
     /// The upstream is configured but gone on the server.
     public var upstreamGone = false
 
+    init(name: String, isRemote: Bool, isCurrent: Bool, commit: String, subject: String, date: Date?, upstream: String?) {
+        self.name = name
+        self.isRemote = isRemote
+        self.isCurrent = isCurrent
+        self.commit = commit
+        self.subject = subject
+        self.date = date
+        self.upstream = upstream
+    }
+
+    /// A local branch just made, to check out.
+    public init(local name: String) {
+        self.init(name: name, isRemote: false, isCurrent: false, commit: "", subject: "", date: nil, upstream: nil)
+    }
+
     public var id: String { (isRemote ? "remote:" : "local:") + name }
 
     /// "origin/feature" -> "feature": the local branch a checkout creates.
@@ -69,6 +84,11 @@ extension GitService {
         try await run(switchTo ? ["switch", "-c", name] : ["branch", "--", name], in: root)
     }
 
+    /// Creates a branch at `commit` without switching to it.
+    public func createBranch(_ name: String, at commit: String, root: String) async throws {
+        try await run(["branch", "--no-track", "--", name, commit], in: root)
+    }
+
     public func renameBranch(_ name: String, to newName: String, root: String) async throws {
         try await run(["branch", "-m", "--", name, newName], in: root)
     }
@@ -100,16 +120,6 @@ extension GitService {
               output.succeeded else { return nil }
         let name = output.text.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? nil : name
-    }
-
-    /// The repository's remotes, by name.
-    public func remotes(root: String) async throws -> [String] {
-        String(decoding: try await run(["remote"], in: root), as: UTF8.self).split(separator: "\n").map(String.init)
-    }
-
-    /// Adds a remote (only git's configuration changes).
-    public func addRemote(_ name: String, url: String, root: String) async throws {
-        try await run(["remote", "add", "--", name, url], in: root)
     }
 }
 

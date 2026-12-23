@@ -21,15 +21,24 @@ enum GitCommands {
         let commands = [
             C(id: "git.commit", title: "Commit...", isApplicable: inRepository) { _ in w?.openCommitWindow() },
             C(id: "git.branches", title: "Branches...", isApplicable: inRepository) { _ in w?.openBranchesWindow() },
+            C(id: "git.tags", title: "Tags...", isApplicable: inRepository) { _ in w?.openGitList(TagsWindowController.self) },
+            C(id: "git.stash", title: "Stash Changes...", isApplicable: inRepository) { _ in w?.stashChanges() },
+            C(id: "git.stashes", title: "Stashes...", isApplicable: inRepository) { _ in w?.openGitList(StashesWindowController.self) },
             C(id: "git.log", title: "Log...", isApplicable: inRepository) { _ in w?.openLogWindow(forCursorFile: false) },
             C(id: "git.fileLog", title: "Log of File...", isApplicable: onFile) { _ in w?.openLogWindow(forCursorFile: true) },
             C(id: "git.blame", title: "Blame...", isApplicable: onFile) { _ in w?.openBlameWindow() },
             C(id: "git.pull", title: "Pull", isApplicable: inRepository) { _ in w?.queueGitRemote(.pull) },
             C(id: "git.push", title: "Push", isApplicable: inRepository) { _ in w?.queueGitRemote(.push) },
             C(id: "git.fetch", title: "Fetch", isApplicable: inRepository) { _ in w?.queueGitRemote(.fetch) },
+            C(id: "git.remotes", title: "Remotes...", isApplicable: inRepository) { _ in w?.openGitList(RemotesWindowController.self) },
+            C(id: "git.ignore", title: "Add to .gitignore", isApplicable: { _ in
+                (w?.activePane.isInGitRepository ?? false) && (w?.hasTargets ?? false)
+            }) { _ in w?.addToGitIgnore() },
+            C(id: "git.init", title: "Create Repository...") { _ in w?.createRepository() },
+            C(id: "git.clone", title: "Clone Repository...") { _ in w?.cloneRepository() },
         ]
         for command in commands { registry.register(command) }
-        registry.menus.addToContextMenu([.separator, .submenu("Git", ["git.commit", "git.branches", "git.log", "git.fileLog", "git.blame", "git.pull", "git.push"].map(MenuNode.command))])
+        registry.menus.addToContextMenu([.separator, .submenu("Git", ["git.commit", "git.branches", "git.log", "git.fileLog", "git.blame", "git.stash", "git.pull", "git.push", "git.ignore"].map(MenuNode.command))])
     }
 }
 
@@ -74,9 +83,7 @@ extension MainWindowController {
                 guard let remote = await askPublish(branch: branch, root: root) else { return }
                 action = .publish(branch: branch, remote: remote)
             }
-            let item = queue.add(GitRemoteOperation(action, root: root, git: git,
-                                                    login: GitLoginUI(controller: self, secrets: remoteSecrets)))
-            item.whenDone = { [weak self] _ in self?.gitStateChanged() }
+            queueGit(GitRemoteOperation(action, root: root, git: git, login: GitLoginUI(controller: self, secrets: remoteSecrets)))
         }
     }
 
@@ -103,14 +110,8 @@ extension MainWindowController {
             guard form.addsRemote else { return form.chosenRemote }
             let name = form.nameField.stringValue.trimmingCharacters(in: .whitespaces)
             let url = form.urlField.stringValue.trimmingCharacters(in: .whitespaces)
-            var problem: String?
-            if name.isEmpty || name.contains(where: \.isWhitespace) || name.hasPrefix("-") {
-                problem = "Type a remote name without spaces, such as origin."
-            } else if url.isEmpty {
-                problem = "Type the remote's URL."
-            } else if remotes.contains(name) {
-                problem = "A remote named \(name) exists already."
-            } else {
+            var problem = GitService.remoteNameProblem(name, existing: remotes) ?? GitURL.problem(url)
+            if problem == nil {
                 do {
                     try await git.addRemote(name, url: url, root: root)
                     return name
@@ -131,6 +132,8 @@ extension MainWindowController {
         right.refreshAnnotations(after: .zero)
         CommitWindowController.refreshAll()
         BranchesWindowController.refreshAll()
+        LogWindowController.refreshAll()
+        GitListWindowController.refreshAll()
     }
 
     func openBranchesWindow() {

@@ -49,15 +49,24 @@ public struct GitBlameLine: Sendable, Equatable {
 }
 
 extension GitService {
-    /// The newest `limit` commits of the current branch, or of one file (following renames).
-    public func log(root: String, path: String? = nil, limit: Int = 1000) async throws -> [GitCommit] {
+    /// The newest `limit` commits of the current branch (or of `revision`, a full ref name such as
+    /// "refs/heads/topic"), or of one file (following renames).
+    public func log(root: String, path: String? = nil, revision: String? = nil, limit: Int = 1000) async throws -> [GitCommit] {
         var arguments = ["log", "-z", "-n", String(limit), "--format=%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%B"]
-        if let path { arguments += ["--follow", "--", ":(literal)" + path] }
+        if let revision { arguments.append(revision) }
+        if let path { arguments += ["--follow", "--", ":(literal)" + path] } else { arguments.append("--") }
         let output = try await output(arguments, in: root)
         // A repository without commits has no log.
         if !output.succeeded, output.stderr.contains("does not have any commits") { return [] }
         guard output.succeeded else { throw GitError(output.message) }
         return Self.parseLog(output.text)
+    }
+
+    /// Whether the current branch already has `commit`.
+    public func currentBranchHas(_ commit: String, root: String) async throws -> Bool {
+        let output = try await output(["merge-base", "--is-ancestor", commit, "HEAD"], in: root)
+        guard output.status <= 1 else { throw GitError(output.message) }
+        return output.succeeded
     }
 
     static func parseLog(_ text: String) -> [GitCommit] {

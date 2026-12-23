@@ -41,21 +41,23 @@ public final class GitService: Sendable {
     }
 
     func output(_ arguments: [String], in directory: String, input: Data? = nil,
-                environment: [String: String] = [:]) async throws -> GitProcess.Output {
+                environment: [String: String] = [:],
+                onError: (@Sendable (Data) -> Void)? = nil) async throws -> GitProcess.Output {
         let tool = tool
-        // A cancelled caller (a queue item) stops git: SIGTERM to the process it started.
+        // A cancelled caller (a queue item) stops git: SIGTERM to it and what it started (ssh),
+        // which share its session and process group.
         let process = Mutex<(pid: pid_t?, cancelled: Bool)>((nil, false))
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 queue.async {
                     continuation.resume(with: Result {
                         try tool.run(arguments, in: URL(fileURLWithPath: directory, isDirectory: true), input: input,
-                                     environment: environment) { pid in
+                                     environment: environment, onError: onError) { pid in
                             let cancelled = process.withLock { state in
                                 state.pid = pid
                                 return state.cancelled
                             }
-                            if cancelled { kill(pid, SIGTERM) }
+                            if cancelled { kill(-pid, SIGTERM) }
                         }
                     })
                 }
@@ -64,7 +66,7 @@ public final class GitService: Sendable {
             if let pid = process.withLock({ state -> pid_t? in
                 state.cancelled = true
                 return state.pid
-            }) { kill(pid, SIGTERM) }
+            }) { kill(-pid, SIGTERM) }
         }
     }
 
