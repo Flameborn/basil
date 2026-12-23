@@ -152,6 +152,29 @@ func temporaryFolder() throws -> URL {
         #expect(repo.text(".gitignore") == text)
     }
 
+    @Test func ignoreAddsAPatternAsTyped() async throws {
+        let repo = try await TestRepository()
+        try await repo.commit(["sub/kept.log": "k", "a.txt": "a"], "first")
+        try repo.write("new.log", "x")
+        try repo.write("sub/new.log", "x")
+        #expect(try await repo.git.tracked(matching: "*.log", root: repo.path) == ["sub/kept.log"])
+        #expect(try await repo.git.tracked(matching: "/*.log", root: repo.path).isEmpty)
+        #expect(try await repo.git.tracked(matching: "!*.log", root: repo.path).isEmpty)
+        for _ in 1...2 {
+            let item = try await finish(GitIgnoreOperation(pattern: "*.log", root: repo.path, git: repo.git))
+            #expect(item.state == .finished, "\(item.log)")
+            #expect(repo.text(".gitignore") == "*.log\n")
+        }
+        let status = try await repo.git.status(root: repo.path, untrackedFiles: true)
+        #expect(status.entries.filter { $0.change == .untracked }.map(\.path) == [".gitignore"])
+        // After a line that stops ignoring, the pattern has a meaning again.
+        _ = try await finish(GitIgnoreOperation(pattern: "!new.log", root: repo.path, git: repo.git))
+        _ = try await finish(GitIgnoreOperation(pattern: "*.log", root: repo.path, git: repo.git))
+        #expect(repo.text(".gitignore") == "*.log\n!new.log\n*.log\n")
+        for bad in ["", "# note", "/", "!", "a\nb"] { #expect(GitIgnoreOperation.problem(bad) != nil) }
+        #expect(GitIgnoreOperation.problem("!/build/") == nil)
+    }
+
     @Test func trackedItems() async throws {
         let repo = try await TestRepository()
         try await repo.commit(["a.txt": "a", "dir/b.txt": "b"], "first")

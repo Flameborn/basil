@@ -62,7 +62,7 @@ struct UnpackView: View {
                         .foregroundStyle(Theme.secondaryTextColor)
                 }
                 MaskField(text: $model.mask, history: model.maskHistory)
-                Text("Leave empty for all files, or type masks like *.jpg;*.png, with exclusions after |.")
+                Text(verbatim: "Leave empty for all files, or type masks like *.jpg;*.png, with exclusions after |.")
                     .font(.callout)
                     .foregroundStyle(Theme.secondaryTextColor)
                 Toggle(isOn: $model.paths) { ControlLabel("Unpack folder paths") }

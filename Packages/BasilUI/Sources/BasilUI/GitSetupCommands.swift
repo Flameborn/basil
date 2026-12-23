@@ -3,7 +3,7 @@ import BasilCore
 import BasilGit
 import BasilVFS
 
-/// Create Repository, Clone Repository, Add to .gitignore and Stash Changes.
+/// Create Repository, Clone Repository, Add to .gitignore (items or a pattern) and Stash Changes.
 extension MainWindowController {
     /// The active pane's folder on this Mac when something can be made in it; otherwise the
     /// reason is spoken.
@@ -101,17 +101,43 @@ extension MainWindowController {
             guard !entries.isEmpty else { return announceImmediately("Nothing to ignore") }
             do {
                 let tracked = try await git.tracked(entries.map(\.path), root: root)
-                if !tracked.isEmpty {
-                    let what = tracked.count == 1 ? tracked[0] : "\(tracked.count) of the items"
-                    guard await confirmGit("Git tracks \(what) already",
-                                           info: "Ignoring has no effect on tracked files: their changes still show up. Add to .gitignore anyway?",
-                                           action: "Add Anyway", in: window) else { return }
-                }
+                guard await confirmIgnoring(tracked: tracked, of: "items", in: window) else { return }
             } catch {
                 return announceImmediately("Could not ask Git: \(error.localizedDescription)")
             }
             queueGit(GitIgnoreOperation(entries, root: root, git: git))
             activePane.model.deselectAll()
+        }
+    }
+
+    /// True when nothing is tracked, or the user wants the line in .gitignore all the same.
+    private func confirmIgnoring(tracked: [String], of what: String, in window: NSWindow) async -> Bool {
+        guard !tracked.isEmpty else { return true }
+        return await confirmGit("Git tracks \(tracked.count == 1 ? tracked[0] : "\(tracked.count) of the \(what)") already",
+                                info: "Ignoring has no effect on tracked files: their changes still show up. Add to .gitignore anyway?",
+                                action: "Add Anyway", in: window)
+    }
+
+    /// Asks for a pattern and adds it to the .gitignore at the repository's top as it was typed.
+    /// Starts with the extension of the first selected (or cursor) file.
+    func addPatternToGitIgnore() {
+        guard let git, let window else { return }
+        let ext = targetItems.first { !$0.isDirectoryLike }?.nameAndExtension.ext ?? ""
+        Task {
+            guard let root = await activeRepositoryRoot() else { return }
+            let form = GitForm()
+            let field = form.addField("Pattern", value: ext.isEmpty ? "" : "*." + ext, placeholder: "*.log")
+            guard await askGitForm(form, in: window, message: "Add a pattern to .gitignore",
+                                   info: "*.log ignores every name ending in .log, build/ every folder named build, /notes.txt only the one at the top of the repository. A pattern that starts with ! stops ignoring what it matches.",
+                                   confirm: "Add", check: { GitIgnoreOperation.problem(field.trimmed) }) else { return }
+            let pattern = field.trimmed
+            do {
+                let tracked = try await git.tracked(matching: pattern, root: root)
+                guard await confirmIgnoring(tracked: tracked, of: "matching files", in: window) else { return }
+            } catch {
+                return announceImmediately("Could not ask Git: \(error.localizedDescription)")
+            }
+            queueGit(GitIgnoreOperation(pattern: pattern, root: root, git: git))
         }
     }
 

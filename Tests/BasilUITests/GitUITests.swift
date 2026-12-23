@@ -124,6 +124,26 @@ final class GitUITests: XCTestCase {
         XCTAssertTrue(wait { !sheet.exists })
     }
 
+    func testAddPatternToGitIgnore() throws {
+        launch(["BASIL_UITEST_GIT": "1"])
+        right.typeText("new")
+        git("Add Pattern to .gitignore...")
+        var sheet = self.sheet(of: mainWindow)
+        let field = sheet.textFields["Pattern"]
+        waitForFocus(field)
+        XCTAssertEqual(field.value as? String, "*.txt")
+        XCTAssertTrue(element(sheet, "value BEGINSWITH %@", "*.log ignores every name").exists, sheet.debugDescription)
+        field.typeKey(.tab, modifierFlags: [])
+        try auditWindow(sheet, "pattern")
+        sheet.buttons["Add"].click()
+        // tracked.txt matches too, which git tracks.
+        XCTAssertTrue(wait { self.mainWindow.sheets.staticTexts["Git tracks tracked.txt already"].exists }, app.debugDescription)
+        sheet = self.sheet(of: mainWindow)
+        sheet.buttons["Add Anyway"].click()
+        let new = right.tableRows.matching(NSPredicate(format: "label BEGINSWITH 'new.txt' AND label CONTAINS 'Ignored'")).firstMatch
+        XCTAssertTrue(wait { new.exists }, right.debugDescription)
+    }
+
     func testStashTagsAndRemotes() throws {
         launch(["BASIL_UITEST_GIT": "1"])
         git("Stash Changes...")

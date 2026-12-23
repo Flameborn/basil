@@ -354,7 +354,7 @@ struct StartMenuSettings: View {
             }
             if entry.openTarget == .text {
                 labelled("Path or address") {
-                    TextField("Path or address", text: field(id, \.command), prompt: Text("~/Documents/notes.txt or https://..."))
+                    TextField("Path or address", text: field(id, \.command), prompt: Text(verbatim: "~/Documents/notes.txt or https://..."))
                         .accessibilityLabel("Path or address")
                 }
                 placeholderMenu("Insert Placeholder in Path", into: field(id, \.command))

@@ -1597,6 +1597,9 @@ final class PaneUITests: XCTestCase {
         add.click()
         let patterns = settings.textFields["Patterns"]
         XCTAssertTrue(patterns.waitForExistence(timeout: 2), settings.debugDescription)
+        // The examples keep their asterisks (Text would read them as Markdown).
+        XCTAssertEqual(patterns.placeholderValue, "*.txt;*.md")
+        XCTAssertTrue(settings.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "*.txt;*.md matches", "*.txt;*.md matches")).firstMatch.exists, settings.debugDescription)
         patterns.click()
         patterns.typeText("*.md")
         let row = settings.descendants(matching: .any)
@@ -2462,6 +2465,8 @@ final class PaneUITests: XCTestCase {
         XCTAssertTrue(toggle("Delete archive after unpacking", in: sheet).exists)
         XCTAssertTrue(sheet.popUpButtons["How to delete"].exists)
         XCTAssertTrue(sheet.comboBoxes["Only files matching"].exists, sheet.debugDescription)
+        // Not read as Markdown, which would swallow the asterisks.
+        XCTAssertTrue(sheet.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "*.jpg;*.png", "*.jpg;*.png")).firstMatch.exists, sheet.debugDescription)
         app.typeKey(.tab, modifierFlags: [])
         try auditSheet(sheet, "unpack")
         sheet.buttons["Unpack"].click()

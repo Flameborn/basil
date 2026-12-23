@@ -954,7 +954,7 @@ struct EditorSettings: View {
                     Button("Remove Rule", action: removeRule).disabled(ruleIndex == nil)
                 }
                 if let i = ruleIndex { ruleEditor(i) }
-                Text("Patterns work like the quick filter: *.txt;*.md matches either, and names after | are left out. The first matching rule wins. A rule with one app opens it directly; with several apps F4 shows a menu.")
+                Text(verbatim: "Patterns work as in the quick filter. For example, *.txt;*.md matches both types, and names after | are left out. The first matching rule wins. With one app, F4 opens it directly. With several, F4 shows a menu.")
                     .font(.callout)
                     .foregroundStyle(Theme.secondaryTextColor)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1016,7 +1016,7 @@ struct EditorSettings: View {
 
     @ViewBuilder
     private func ruleEditor(_ i: Int) -> some View {
-        TextField("Patterns", text: $store.settings.editorRules[i].patterns, prompt: Text("*.txt;*.md"))
+        TextField("Patterns", text: $store.settings.editorRules[i].patterns, prompt: Text(verbatim: "*.txt;*.md"))
             .accessibilityLabel("Patterns")
         let apps = store.settings.editorRules[i].apps
         List(selection: $appIndex) {

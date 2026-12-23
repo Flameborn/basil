@@ -34,11 +34,12 @@ enum GitCommands {
             C(id: "git.ignore", title: "Add to .gitignore", isApplicable: { _ in
                 (w?.activePane.isInGitRepository ?? false) && (w?.hasTargets ?? false)
             }) { _ in w?.addToGitIgnore() },
+            C(id: "git.ignorePattern", title: "Add Pattern to .gitignore...", isApplicable: inRepository) { _ in w?.addPatternToGitIgnore() },
             C(id: "git.init", title: "Create Repository...") { _ in w?.createRepository() },
             C(id: "git.clone", title: "Clone Repository...") { _ in w?.cloneRepository() },
         ]
         for command in commands { registry.register(command) }
-        registry.menus.addToContextMenu([.separator, .submenu("Git", ["git.commit", "git.branches", "git.log", "git.fileLog", "git.blame", "git.stash", "git.pull", "git.push", "git.ignore"].map(MenuNode.command))])
+        registry.menus.addToContextMenu([.separator, .submenu("Git", ["git.commit", "git.branches", "git.log", "git.fileLog", "git.blame", "git.stash", "git.pull", "git.push", "git.ignore", "git.ignorePattern"].map(MenuNode.command))])
     }
 }
 

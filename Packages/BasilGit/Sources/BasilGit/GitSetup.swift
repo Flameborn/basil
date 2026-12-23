@@ -33,6 +33,13 @@ extension GitService {
         }
     }
 
+    /// The tracked files a .gitignore pattern matches. None for one that stops ignoring ("!...").
+    public func tracked(matching pattern: String, root: String) async throws -> [String] {
+        guard !pattern.hasPrefix("!") else { return [] }
+        let data = try await run(["ls-files", "-z", "--cached", "--ignored", "--exclude=" + pattern], in: root)
+        return String(decoding: data, as: UTF8.self).split(separator: "\0").map(String.init)
+    }
+
     func isIgnored(_ path: String, root: String) async throws -> Bool {
         let output = try await output(["check-ignore", "-q", "--no-index", "--", "./" + path], in: root)
         guard output.status <= 1 else { throw GitError(output.message) }
@@ -126,18 +133,44 @@ public struct GitIgnoreOperation: QueueOperation {
     }
 
     public let items: [Item]
+    /// A line to add as it is, instead of items.
+    public let pattern: String?
     public let root: String
     let git: GitService
 
     public init(_ items: [Item], root: String, git: GitService) {
         self.items = items
+        self.pattern = nil
         self.root = root
         self.git = git
     }
 
+    public init(pattern: String, root: String, git: GitService) {
+        self.items = []
+        self.pattern = pattern
+        self.root = root
+        self.git = git
+    }
+
+    /// Why a typed pattern would do nothing; nil when it can be added.
+    public static func problem(_ pattern: String) -> String? {
+        if pattern.isEmpty { return "Type a pattern, such as *.log." }
+        if pattern.contains(where: \.isNewline) { return "Type one pattern on one line." }
+        if pattern.hasPrefix("#") { return "Git reads a line that starts with # as a comment. For a name that starts with it, type \\# instead." }
+        if pattern.allSatisfy({ $0 == "!" || $0 == "/" }) { return "\(pattern) matches nothing." }
+        return nil
+    }
+
+    /// Whether the line is in the file and no later "!" line may undo it.
+    static func contains(_ pattern: String, in data: Data) -> Bool {
+        let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map(String.init)
+        guard let index = lines.lastIndex(of: pattern) else { return false }
+        return !lines[(index + 1)...].contains { $0.hasPrefix("!") || pattern.hasPrefix("!") }
+    }
+
     public var kind: OperationKind { .gitIgnore }
     public var title: String {
-        "Add \(items.count == 1 ? (items[0].path as NSString).lastPathComponent : "\(items.count) items") to .gitignore"
+        "Add \(pattern ?? (items.count == 1 ? (items[0].path as NSString).lastPathComponent : "\(items.count) items")) to .gitignore"
     }
 
     static func pattern(for item: Item) -> String {
@@ -165,8 +198,16 @@ public struct GitIgnoreOperation: QueueOperation {
                 added.append(Self.pattern(for: item))
             }
         }
+        let file = URL(fileURLWithPath: root).appendingPathComponent(".gitignore")
+        if let pattern {
+            if let problem = Self.problem(pattern) { throw GitError(problem) }
+            if let data = try? Data(contentsOf: file), Self.contains(pattern, in: data) {
+                context.log("In .gitignore already: \(pattern)")
+            } else {
+                added.append(pattern)
+            }
+        }
         if !added.isEmpty {
-            let file = URL(fileURLWithPath: root).appendingPathComponent(".gitignore")
             var data = Data()
             if (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
                 throw GitError(".gitignore is a link, which git does not follow.")
@@ -179,7 +220,8 @@ public struct GitIgnoreOperation: QueueOperation {
             try data.write(to: file, options: .atomic)
             added.forEach { context.log("Added \($0)") }
         }
-        context.items(done: items.count, total: items.count)
+        let count = pattern == nil ? items.count : 1
+        context.items(done: count, total: count)
         context.progress(1, added.isEmpty ? "Ignored already" : "Done")
     }
 }
