@@ -6,6 +6,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-23
+
 - More Git commands (Commands, Git; none has a default key, assign them in Settings, Keys):
   - Create Repository makes a Git repository in the current folder. You choose the first branch's name, and the Commit window can open right after.
   - Clone Repository takes a URL (from the clipboard, if it holds one) and a folder name, and clones into the current folder with progress in the queue.
