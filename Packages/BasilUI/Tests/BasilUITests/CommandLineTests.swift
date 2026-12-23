@@ -6,17 +6,18 @@ import Testing
     /// The result of a command is spoken, not only that it finished.
     @Test func shortOutputIsSpokenWholeAndLongOutputByItsLastLine() {
         var output = SpokenOutput()
-        #expect(output.message("Finished") == "Finished")
+        #expect(output.result(orIfEmpty: "Finished") == "Finished")
+        #expect(output.failure("Failed, exit code 2") == "Failed, exit code 2")
         output.append("hello\n\n")
         output.append("  world\n")
         #expect(output.lineCount == 3)
-        #expect(output.message("Finished") == "Finished: hello\nworld")
-        #expect(output.message("Failed, exit code 2") == "Failed, exit code 2: hello\nworld")
+        #expect(output.result(orIfEmpty: "Finished") == "hello\nworld")
+        #expect(output.failure("Failed, exit code 2") == "Failed, exit code 2: hello\nworld")
         for n in 1...20 { output.append("line \(n)\n") }
-        #expect(output.message("Finished") == "Finished, 23 lines, the last: line 20")
+        #expect(output.result(orIfEmpty: "Finished") == "23 lines, the last: line 20")
         var long = SpokenOutput()
         long.append(String(repeating: "x", count: 700))
-        #expect(long.message("Finished") == "Finished, 1 line: " + String(repeating: "x", count: 600) + "...")
+        #expect(long.result(orIfEmpty: "Finished") == "1 line: " + String(repeating: "x", count: 600) + "...")
     }
 
     @Test func cdChangesThePaneFolder() {

@@ -152,6 +152,7 @@ Also on 2026-11-22: a TC-style pane context menu (right click, VO+Shift+M, Shift
 ## Decisions log
 
 - 2026-12-23 (user): connecting and disconnecting have configurable sounds like queue items; Start menu shell commands speak their output; a new file (Shift+F4) on a server is uploaded after a save without asking, after a check that nobody else made it there meanwhile.
+- 2026-12-23 (user): a command that worked speaks only its output, without "Finished" in front (said only when it printed nothing).
 - 2026-12-23 (Claude, change if wrong): the connection sounds, the limits of spoken output, and a new server file existing only as a local copy until its first save (see Current state).
 - 2026-12-23 (user): the administrator helper is installable from the first screen, which is called First Setup and keeps the Full Disk Access part; the helper's settings are in General. Decided by Claude (change if wrong): the helper is optional there; the order and names of the Settings sections; saved Disk Usage scans moved from General to Search and Disk Usage; F keys and Option+arrows typed in other windows never reach the panes, Cmd keys such as Cmd+K still do.
 

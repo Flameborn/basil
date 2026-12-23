@@ -1,8 +1,8 @@
 import Foundation
 
 /// What a shell command printed, for speaking its result: a few lines are read whole
-/// ("Finished: 3 files changed"); of longer output the number of lines and the last one
-/// ("Finished, 200 lines, the last: done").
+/// ("3 files changed"); of longer output the number of lines and the last one ("200 lines, the
+/// last: done"). A failure is said first ("Failed, exit code 1: no such file").
 struct SpokenOutput {
     static let wholeLines = 10
     static let wholeCharacters = 600
@@ -30,13 +30,17 @@ struct SpokenOutput {
         }
     }
 
-    /// `status` ("Finished", "Failed, exit code 1") with the output.
-    func message(_ status: String) -> String {
-        guard !isEmpty else { return status }
+    /// For a command that worked: only the output, or `status` ("Finished") when it printed nothing.
+    func result(orIfEmpty status: String) -> String { isEmpty ? status : text }
+
+    /// For a command that failed: `status` ("Failed, exit code 1"), then the output.
+    func failure(_ status: String) -> String { isEmpty ? status : "\(status): \(text)" }
+
+    private var text: String {
         if first.count <= Self.wholeLines, characters <= Self.wholeCharacters {
-            return "\(status): " + first.joined(separator: "\n")
+            return first.joined(separator: "\n")
         }
         let end = last.count > Self.wholeCharacters ? String(last.prefix(Self.wholeCharacters)) + "..." : last
-        return "\(status), \(lineCount == 1 ? "1 line" : "\(lineCount) lines, the last"): \(end)"
+        return "\(lineCount == 1 ? "1 line" : "\(lineCount) lines, the last"): \(end)"
     }
 }

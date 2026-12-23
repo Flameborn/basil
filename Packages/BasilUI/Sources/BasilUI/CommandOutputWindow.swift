@@ -205,8 +205,8 @@ final class CommandOutputWindowController: NSWindowController, NSWindowDelegate 
         }
         showWindow()
         switch outcome {
-        case .exited(0): announce(output.message("Finished"))
-        case .exited(let code): announce(output.message("Failed, exit code \(code)"))
+        case .exited(0): announce(output.result(orIfEmpty: "Finished"))
+        case .exited(let code): announce(output.failure("Failed, exit code \(code)"))
         case .stopped: announce(message)
         }
     }

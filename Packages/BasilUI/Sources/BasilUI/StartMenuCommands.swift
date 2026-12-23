@@ -181,9 +181,9 @@ extension MainWindowController {
             StartShellRuns.run(command, in: folderURL, shell: shell) { [weak self] outcome, output in
                 guard let self else { return }
                 switch outcome {
-                case .exited(0): announce(output.message("\(title), finished"))
+                case .exited(0): announce(output.result(orIfEmpty: "\(title), finished"))
                 case .exited(let code):
-                    announce(output.message("\(title) failed, exit code \(code)"))
+                    announce(output.failure("\(title) failed, exit code \(code)"))
                 case .stopped: announce("\(title) stopped")
                 }
                 commandLineFinished(in: directory)
