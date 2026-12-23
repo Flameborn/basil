@@ -1,3 +1,5 @@
+import AppKit
+import BasilIntegrations
 import Foundation
 import Testing
 @testable import BasilUI
@@ -18,6 +20,23 @@ import Testing
         var long = SpokenOutput()
         long.append(String(repeating: "x", count: 700))
         #expect(long.result(orIfEmpty: "Finished") == "1 line: " + String(repeating: "x", count: 600) + "...")
+    }
+
+    /// The result is the focused element, so it cuts VoiceOver off; a key gives the text back.
+    @MainActor
+    @Test func outputTextSpeaksTheResultThroughFocus() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: .titled, backing: .buffered, defer: true)
+        let text = OutputTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        window.contentView?.addSubview(text)
+        #expect(!text.speakImmediately("not focused"))
+        window.makeFirstResponder(text)
+        #expect(text.speakImmediately("3 files changed"))
+        #expect((text.accessibilityFocusedUIElement as? SpokenMessageElement)?.message == "3 files changed")
+        let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                                context: nil, characters: "\u{F701}", charactersIgnoringModifiers: "\u{F701}",
+                                                isARepeat: false, keyCode: 125))
+        text.keyDown(with: key)
+        #expect(text.accessibilityFocusedUIElement as? OutputTextView === text)
     }
 
     @Test func cdChangesThePaneFolder() {

@@ -29,7 +29,7 @@ final class CommandOutputWindowController: NSWindowController, NSWindowDelegate 
     private var shown = false
 
     private let statusLabel = NSTextField(labelWithString: "")
-    private let textView = NSTextView()
+    private let textView = OutputTextView()
     private let stopButton = NSButton(title: "Stop Command", target: nil, action: nil)
     private let againButton = NSButton(title: "Run Again", target: nil, action: nil)
 

@@ -175,16 +175,16 @@ extension MainWindowController {
         switch output {
         case .window:
             CommandOutputWindowController.run(command, in: folderURL, folderName: (local.path as NSString).lastPathComponent,
-                                              shell: shell, announce: { [weak self] in self?.announce($0) },
+                                              shell: shell, announce: { [weak self] in self?.announceImmediately($0) },
                                               finished: { [weak self] in self?.commandLineFinished(in: directory) })
         case .silent:
             StartShellRuns.run(command, in: folderURL, shell: shell) { [weak self] outcome, output in
                 guard let self else { return }
                 switch outcome {
-                case .exited(0): announce(output.result(orIfEmpty: "\(title), finished"))
+                case .exited(0): announceImmediately(output.result(orIfEmpty: "\(title), finished"))
                 case .exited(let code):
-                    announce(output.failure("\(title) failed, exit code \(code)"))
-                case .stopped: announce("\(title) stopped")
+                    announceImmediately(output.failure("\(title) failed, exit code \(code)"))
+                case .stopped: announceImmediately("\(title) stopped")
                 }
                 commandLineFinished(in: directory)
             }

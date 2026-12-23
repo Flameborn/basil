@@ -248,7 +248,7 @@ extension MainWindowController {
                 CommandOutputWindowController.run(command, in: URL(fileURLWithPath: local.path, isDirectory: true),
                                                   folderName: folderName,
                                                   shell: settings.settings.commandLineShell,
-                                                  announce: { [weak self] in self?.announce($0) },
+                                                  announce: { [weak self] in self?.announceImmediately($0) },
                                                   finished: { [weak self] in self?.commandLineFinished(in: directory) })
             }
         }

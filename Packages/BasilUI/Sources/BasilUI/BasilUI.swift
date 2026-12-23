@@ -372,7 +372,8 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
     /// name"): it cuts off whatever VoiceOver is saying, also its own reading of the row or the
     /// list after Tab (`Announcement.postImmediately`). A reload that leaves the cursor on the
     /// same item keeps the message. Not for messages followed by another folder or a cursor
-    /// move, whose row would cut them off, nor for results that arrive on their own.
+    /// move, whose row would cut them off, nor for results that arrive on their own (except the
+    /// output of shell commands, by user request).
     func announceImmediately(_ message: String) {
         Announcement.postImmediately(message)
     }
