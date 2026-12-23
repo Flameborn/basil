@@ -28,6 +28,13 @@ final class TemporaryCopies {
         /// For a file on a server: its fingerprint when the copy was downloaded or last uploaded,
         /// so an upload can tell whether someone else changed it meanwhile.
         var server: FileFingerprint?
+        /// Made with Shift+F4 rather than downloaded.
+        var isNew = false
+        /// Uploaded without asking whenever it was saved (new files). Off after a failed upload,
+        /// so Basil asks instead of failing again each time it comes to the front.
+        var uploadsItself = false
+        /// Its upload is in the queue: not offered again meanwhile.
+        var uploading = false
 
         /// On a server (not inside an archive).
         var isRemote: Bool { entry.location.container == nil }
@@ -106,10 +113,34 @@ final class TemporaryCopies {
         return copy
     }
 
+    /// An empty local file for a new file on a server (Shift+F4). Nothing is on the server until
+    /// it is saved. The same new file started twice gives the same copy.
+    func newForEditing(_ entry: VFSPath) throws -> VFSPath {
+        if let started = edits.first(where: { $0.entry == entry && $0.isNew && $0.server == nil }) { return started.copy }
+        let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(entry.name)
+        try Data().write(to: file, options: .withoutOverwriting)
+        let copy = VFSPath.local(file.path)
+        guard let stamp = stamp(of: copy) else { throw VFSError.notFound(copy) }
+        edits.append(EditedCopy(entry: entry, copy: copy, baseline: stamp, isNew: true, uploadsItself: true))
+        return copy
+    }
+
+    func setUploading(_ id: EditedCopy.ID, _ uploading: Bool) {
+        guard let i = edits.firstIndex(where: { $0.id == id }) else { return }
+        edits[i].uploading = uploading
+    }
+
+    func stopUploadingItself(_ id: EditedCopy.ID) {
+        guard let i = edits.firstIndex(where: { $0.id == id }) else { return }
+        edits[i].uploadsItself = false
+    }
+
     /// Watched copies that changed since they were made or put back, and were not dismissed in this state.
     func changedEdits() -> [EditedCopy] {
         edits.filter { edit in
-            guard let now = stamp(of: edit.copy) else { return false }
+            guard !edit.uploading, let now = stamp(of: edit.copy) else { return false }
             return now != edit.baseline && now != edit.dismissed
         }
     }

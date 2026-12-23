@@ -9,7 +9,9 @@ import BasilVFS
 /// once whether to put the copy back (Update / Upload, Not Now, Stop Watching). "Not Now" asks
 /// again only after a further save. An upload first checks that the server's file is still the
 /// one that was downloaded and asks before replacing someone else's change. Quitting with
-/// changes that are not back yet asks first.
+/// changes that are not back yet asks first. A new file on a server (Shift+F4) starts as an empty
+/// local copy and is uploaded without asking each time it was saved, except when someone else
+/// made or changed the file on the server.
 extension MainWindowController {
     /// Every archive (also the outer ones of nested archives) shown by a pane's folder.
     var shownContainers: Set<VFSPath> {
@@ -58,7 +60,7 @@ extension MainWindowController {
         Task {
             do {
                 let copy = try await copies.extractForEditing(entry, watch: refusal == nil)
-                try await EditorLauncher.open(URL(fileURLWithPath: copy.path), editorAppPath: editor)
+                try await openEditor(URL(fileURLWithPath: copy.path), editor)
                 if let refusal {
                     announce("Opened a copy of \(entry.name). \(refusal) Changes stay in the copy.")
                 }
@@ -78,13 +80,27 @@ extension MainWindowController {
         Task {
             do {
                 let copy = try await copies.extractForEditing(path, watch: writable)
-                try await EditorLauncher.open(URL(fileURLWithPath: copy.path), editorAppPath: editor)
+                try await openEditor(URL(fileURLWithPath: copy.path), editor)
                 if !writable {
                     announce("Opened a copy of \(path.name). \(server) is read-only. Changes stay in the copy.")
                 }
             } catch is CancellationError {
             } catch {
                 announceImmediately("Could not edit \(path.name): \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Shift+F4 on a server: the new file starts as a local copy. It reaches the server once it
+    /// was saved and Basil is in front again (`offerEditedCopies`).
+    func editNewOnServer(_ path: VFSPath) {
+        let editor = settings.settings.editorAppPath
+        Task {
+            do {
+                let copy = try copies.newForEditing(path)
+                try await openEditor(URL(fileURLWithPath: copy.path), editor)
+            } catch {
+                announceImmediately("Could not open the editor: \(error.localizedDescription)")
             }
         }
     }
@@ -115,7 +131,8 @@ extension MainWindowController {
         offeringEditedCopies = true
         Task {
             defer { offeringEditedCopies = false }
-            for edit in changed {
+            for edit in changed where edit.uploadsItself { upload(edit) }
+            for edit in changed where !edit.uploadsItself {
                 let alert = NSAlert()
                 alert.messageText = "\(edit.entry.name) was changed"
                 alert.informativeText = edit.isRemote ? "Upload it to \(home(of: edit))?" : "Update it in \(home(of: edit))?"
@@ -151,16 +168,19 @@ extension MainWindowController {
         let options = SecureCopyOptions(verifyDestination: s.verifyCopies, unstableRetries: s.unstableSourceRetries,
                                         secure: s.secureCopy)
         let operation = UploadEditedCopyOperation(copy: edit.copy, destination: edit.entry, downloaded: edit.server,
+                                                  isNew: edit.isNew,
                                                   server: serverName(of: edit.entry.location),
                                                   registry: providers, options: options)
+        copies.setUploading(edit.id, true)
         let queued = queue.add(operation)
         queued.whenDone = { [weak self] state in
             guard let self else { return }
+            copies.setUploading(edit.id, false)
             switch state {
             case .finished: copies.markPutBack(edit.id, at: stamp, server: operation.result.fingerprint)
             // The server's version was kept: ask again only after a further save.
             case .cancelled: copies.dismiss(edit.id)
-            default: break
+            default: copies.stopUploadingItself(edit.id)
             }
         }
     }

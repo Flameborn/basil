@@ -1177,7 +1177,7 @@ struct FeedbackSettingsView: View {
                         .font(.callout)
                         .foregroundStyle(Theme.secondaryTextColor)
                 }
-                ForEach(QueueOutcome.allCases, id: \.self) { outcome in
+                ForEach(kind.map { OperationKindCatalog.info($0).outcomes } ?? QueueOutcome.allCases, id: \.self) { outcome in
                     Section(outcome.title) { editor(outcome) }
                 }
             }
@@ -1236,7 +1236,7 @@ struct FeedbackSettingsView: View {
     }
 
     private var sample: FeedbackValues {
-        FeedbackValues(kind: OperationKindCatalog.info(kind ?? .copy), title: "Copy 3 items to Documents",
+        FeedbackValues(kind: OperationKindCatalog.info(kind ?? .copy), title: kind == .connect || kind == .disconnect ? "alice@example.com" : "Copy 3 items to Documents",
                        done: 2, total: 3, reason: "Permission denied")
     }
 

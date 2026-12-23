@@ -496,6 +496,10 @@ public final class OneDriveProvider: WritableProvider, ConnectedProvider, Shared
            failure: { self.failure($0, "Reading \(path.name)", path) })
     }
 
+    public func checkNewFile(at path: VFSPath) async throws {
+        if let folder = path.parent { _ = try await writableFolder(folder, for: path) }
+    }
+
     public func createFile(_ path: VFSPath) async throws -> any WritableFile {
         try await createFile(path, expectedSize: nil)
     }

@@ -12,6 +12,10 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 - Settings are in a more logical order, with related things together: Themes comes after Display and Views and Columns; Copying is now File Operations, with Progress, Copy and move, and Archives; Search is now Search and Disk Usage and has the saved Disk Usage scans; Navigation is now Navigation and Selection; Keys, Menus, Start Menu and Plugins are at the end. Settings opens on General from every menu and key.
 - Replies to your keys now cut off what VoiceOver is saying: Count Files, Calculate Folder Size, sorting, views, hidden files, Reread, copied paths, names and links, locking a tab, selection messages and the errors shown in a pane. Before, many of them waited until VoiceOver had finished.
 - Fix: Option+Left and Option+Right move by word in text fields, for example in Settings, instead of going back and forward in the pane behind. Other keys of menu commands, such as F5 and F8, no longer act on the panes either while you are in another window.
+- Sounds for connecting to and disconnecting from servers and cloud services (SFTP, FTP, WebDAV, SMB, S3, Dropbox, Google Drive, OneDrive), also when a connection fails. Choose the sounds and what is spoken in Settings, Sounds and Speech, under the operations Connect to Server and Disconnect from Server.
+- Shell commands of the Start menu, and commands typed in a pane's command line, now speak what they printed instead of only "Finished": up to 10 lines are read whole, of longer output the number of lines and the last one. Commands that run in the background do the same.
+- Fix: with VoiceOver on, the output window of a command typed in the command line sometimes opened behind the main window.
+- New file (Shift+F4) works on servers and cloud services. The new file opens in your editor and is uploaded without a question when you return to Basil after saving, also after later saves. If someone else created or changed a file of that name in the meantime, Basil asks before replacing it.
 
 ## 1.1.0 - 2026-12-17
 

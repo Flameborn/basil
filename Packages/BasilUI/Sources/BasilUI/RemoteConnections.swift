@@ -232,7 +232,7 @@ extension MainWindowController {
         guard providers.connector(for: target.service) != nil else {
             return pane.report("Basil cannot connect with \(target.service.rawValue.uppercased()) yet")
         }
-        pane.report("Connecting to \(name)")
+        pane.showStatus("Connecting to \(name)")
         let slow = Task { [weak self] in
             try await Task.sleep(for: .seconds(1))
             self?.announce("Connecting to \(name)")
@@ -262,16 +262,25 @@ extension MainWindowController {
                 } else {
                     pane.navigate(to: start)
                 }
-                announce("Connected to \(title)")
+                connectionEvent(.connect, .finished, title: title)
             } catch is RemoteCancelled {
-                pane.report("Connection cancelled")
-                announce("Connection cancelled")
+                slow.cancel()
+                pane.showStatus("Connection cancelled")
+                connectionEvent(.connect, .cancelled, title: name)
             } catch {
                 let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                pane.report(message)
-                announce(message)
+                slow.cancel()
+                pane.showStatus(message, isError: true)
+                connectionEvent(.connect, .failed, title: name, reason: message)
             }
         }
+    }
+
+    /// The sound and speech of connecting and disconnecting (Settings > Sounds and Speech).
+    private func connectionEvent(_ kind: OperationKind, _ outcome: QueueOutcome, title: String, reason: String = "") {
+        feedbackPlayer.perform(settings.settings.feedback.feedback(for: kind, outcome),
+                               values: FeedbackValues(kind: OperationKindCatalog.info(kind), title: title,
+                                                      done: outcome == .finished ? 1 : 0, total: 1, reason: reason))
     }
 
     // MARK: Bookmarks and typed addresses
@@ -396,7 +405,7 @@ extension MainWindowController {
         let title = connection.connectionTitle
         Task {
             await providers.disconnect(location)
-            announce("Disconnected from \(title)")
+            connectionEvent(.disconnect, .finished, title: title)
         }
     }
 

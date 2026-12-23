@@ -253,6 +253,7 @@ extension MainWindowController {
 
     /// Shift+F4 (Total Commander): asks for a name (prefilled with the cursor file's name), creates
     /// an empty file through the queue unless it exists, then opens it in the editor from Settings.
+    /// On a server the new file starts as a local copy instead (`editNewOnServer`).
     func newFile() {
         guard let window, ensureWritable(activePane.model.directory, archives: false) else { return }
         let pane = activePane
@@ -262,15 +263,27 @@ extension MainWindowController {
             guard let name = await askText(in: window, message: "New file:", initial: initial,
                                            confirm: "Create", fieldLabel: "File name"),
                   let path = resolve(name, relativeTo: directory) else { return }
-            if let existing = try? await providers.provider(for: path.location).item(at: path) {
-                if existing.isDirectoryLike { return announceImmediately("\(path.name) is a folder") }
-                return openInEditor(path)
+            do {
+                let provider = try providers.provider(for: path.location)
+                do {
+                    let existing = try await provider.item(at: path)
+                    if existing.isDirectoryLike { return announceImmediately("\(path.name) is a folder") }
+                    return edit(path, app: nil)
+                } catch VFSError.notFound {}
+                if provider is any ConnectedProvider, providers.localPath(of: path) == nil {
+                    // Found out now rather than after the user has written the file.
+                    if let parent = path.parent, parent != directory { _ = try await provider.item(at: parent) }
+                    try await providers.writableProvider(for: path.location).checkNewFile(at: path)
+                    return editNewOnServer(path)
+                }
+            } catch {
+                return pane.report(PaneViewController.describe(error))
             }
             let queued = queue.add(NewFileOperation(path: path, registry: providers))
             queued.whenDone = { state in
                 guard state == .finished else { return }
                 if pane.model.directory == path.parent { pane.model.reload(cursor: path) }
-                self.openInEditor(path)
+                self.edit(path, app: nil)
             }
         }
     }
@@ -347,7 +360,7 @@ extension MainWindowController {
         let editor = app ?? settings.settings.editorAppPath
         Task {
             do {
-                try await EditorLauncher.open(URL(fileURLWithPath: path.path), editorAppPath: editor)
+                try await openEditor(URL(fileURLWithPath: path.path), editor)
             } catch {
                 announceImmediately("Could not open the editor: \(error.localizedDescription)")
             }
@@ -560,8 +573,9 @@ extension MainWindowController {
         case .changedOnServer(let c):
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = "\(c.path.name) was changed on \(c.server) since you opened it"
-            alert.informativeText = "Replace it with your copy?\nWhen you opened it: \(describe(c.then))\nNow: \(describe(c.now))\nIn \(c.path.parent?.path ?? "")"
+            alert.messageText = c.then == nil ? "\(c.path.name) was created on \(c.server) meanwhile"
+                : "\(c.path.name) was changed on \(c.server) since you opened it"
+            alert.informativeText = "Replace it with your \(c.then == nil ? "new file" : "copy")?\(c.then.map { "\nWhen you opened it: \(describe($0))" } ?? "")\n\(c.then == nil ? "On the server" : "Now"): \(describe(c.now))\nIn \(c.path.parent?.path ?? "")"
             alert.addButton(withTitle: "Replace")
             alert.addButton(withTitle: "Cancel")
             return .changedOnServer(replace: await ask(alert, window) == 0)

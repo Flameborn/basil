@@ -207,6 +207,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         if UITestFixture.isActive {
             controller.opensBrowser = false
+            // The stand-in editor adds a line and saves at once; no app opens.
+            controller.openEditor = { file, _ in
+                var text = (try? Data(contentsOf: file)) ?? Data()
+                text.append(Data("typed in the editor\n".utf8))
+                try text.write(to: file)
+            }
             controller.administrator = nil
             controller.administratorFiles = nil
         }

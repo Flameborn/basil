@@ -178,12 +178,12 @@ extension MainWindowController {
                                               shell: shell, announce: { [weak self] in self?.announce($0) },
                                               finished: { [weak self] in self?.commandLineFinished(in: directory) })
         case .silent:
-            StartShellRuns.run(command, in: folderURL, shell: shell) { [weak self] outcome, lastLine in
+            StartShellRuns.run(command, in: folderURL, shell: shell) { [weak self] outcome, output in
                 guard let self else { return }
                 switch outcome {
-                case .exited(0): announce("\(title), finished")
+                case .exited(0): announce(output.message("\(title), finished"))
                 case .exited(let code):
-                    announce("\(title) failed, exit code \(code)" + (lastLine.map { ": \($0)" } ?? ""))
+                    announce(output.message("\(title) failed, exit code \(code)"))
                 case .stopped: announce("\(title) stopped")
                 }
                 commandLineFinished(in: directory)
@@ -356,8 +356,8 @@ extension MainWindowController {
 }
 
 @MainActor
-private final class LastLine {
-    var text: String?
+private final class CollectedOutput {
+    var output = SpokenOutput()
 }
 
 /// Shell commands of Start entries running in the background; kept here until they end.
@@ -366,21 +366,21 @@ enum StartShellRuns {
     private static var running: [ObjectIdentifier: ShellCommand] = [:]
 
     static func run(_ command: String, in folder: URL, shell: String,
-                    finished: @escaping @MainActor (ShellCommand.Outcome, String?) -> Void) {
+                    finished: @escaping @MainActor (ShellCommand.Outcome, SpokenOutput) -> Void) {
         let process = ShellCommand(command, in: folder, shell: shell)
         let key = ObjectIdentifier(process)
-        let last = LastLine()
+        let collected = CollectedOutput()
         do {
             try process.start(output: { text in
-                let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-                if let line = lines.last(where: { !$0.isEmpty }) { last.text = line }
+                collected.output.append(text)
             }, finished: { outcome in
                 running[key] = nil
-                finished(outcome, last.text)
+                finished(outcome, collected.output)
             })
             running[key] = process
         } catch {
-            finished(.exited(127), error.localizedDescription)
+            collected.output.append(error.localizedDescription)
+            finished(.exited(127), collected.output)
         }
     }
 }

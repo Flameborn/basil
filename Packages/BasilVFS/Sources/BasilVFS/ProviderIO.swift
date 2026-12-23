@@ -147,6 +147,9 @@ public protocol WritableProvider: FileSystemProvider {
     /// Where this provider as a copy source falls short of the secure copy contract (changes it
     /// cannot see), in sentences for the queue log. Empty when it does not.
     var sourceCaveats: [String] { get }
+    /// Throws, in words, when a file can never be created at `path` because of the place (the
+    /// list of an S3 server's buckets), before the user has written anything. Creates nothing.
+    func checkNewFile(at path: VFSPath) async throws
     /// True when a link to a folder (Google Drive's folder shortcuts) is copied as the folder it
     /// leads to, when it is the item being copied (F5 on it). Moves, deletes and links found
     /// inside copied folders still treat it as a link.
@@ -167,6 +170,7 @@ public protocol WritableProvider: FileSystemProvider {
 extension WritableProvider {
     public var maxTransferChunkSize: Int? { nil }
     public var sourceCaveats: [String] { [] }
+    public func checkNewFile(at path: VFSPath) async throws {}
     public var copiesFolderLinksAsFolders: Bool { false }
     public func createFile(_ path: VFSPath, expectedSize: Int64?) async throws -> any WritableFile { try await createFile(path) }
     public var destinationCaveats: [String] { [] }

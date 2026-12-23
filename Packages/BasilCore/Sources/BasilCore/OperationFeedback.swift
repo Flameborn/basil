@@ -25,6 +25,10 @@ public struct OperationKind: RawRepresentable, Hashable, Sendable, Codable, Expr
     public static let combine: OperationKind = "combine"
     /// F4 on a server: an edited copy put back.
     public static let upload: OperationKind = "upload"
+    /// Connecting to a server or service, and disconnecting. Not queue operations, but their
+    /// sounds and speech are set in the same place.
+    public static let connect: OperationKind = "connect"
+    public static let disconnect: OperationKind = "disconnect"
     /// Operations without a kind of their own (for example the debug test operation).
     public static let sync: OperationKind = "sync"
     public static let other: OperationKind = "other"
@@ -37,8 +41,11 @@ public struct OperationKindInfo: Sendable, Equatable {
     public var name: String
     /// Past tense for speech, e.g. "copied", "moved to the Trash".
     public var pastTense: String
+    /// The events it can have, for settings.
+    public var outcomes: [QueueOutcome]
 
-    public init(kind: OperationKind, name: String, pastTense: String) {
+    public init(kind: OperationKind, name: String, pastTense: String, outcomes: [QueueOutcome] = QueueOutcome.allCases) {
+        self.outcomes = outcomes
         self.kind = kind
         self.name = name
         self.pastTense = pastTense
@@ -68,6 +75,10 @@ public enum OperationKindCatalog {
         OperationKindInfo(kind: .combine, name: "Combine Files", pastTense: "combined"),
         OperationKindInfo(kind: .upload, name: "Upload Edited File", pastTense: "uploaded"),
         OperationKindInfo(kind: .sync, name: "Synchronize Directories", pastTense: "synchronized"),
+        OperationKindInfo(kind: .connect, name: "Connect to Server", pastTense: "connected",
+                          outcomes: [.finished, .failed, .cancelled]),
+        OperationKindInfo(kind: .disconnect, name: "Disconnect from Server", pastTense: "disconnected",
+                          outcomes: [.finished]),
         OperationKindInfo(kind: .other, name: "Other", pastTense: "done"),
     ]
 
@@ -118,6 +129,7 @@ public enum SoundChoice: Codable, Hashable, Sendable {
 public enum SystemSoundFiles {
     public static let directory = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds"
     public static let volumeMount = SoundChoice.file(directory + "/system/Volume Mount.aif")
+    public static let volumeUnmount = SoundChoice.file(directory + "/system/Volume Unmount.aif")
     public static let dragToTrash = SoundChoice.file(directory + "/dock/drag to trash.aif")
     public static let emptyTrash = SoundChoice.file(directory + "/finder/empty trash.aif")
 }
@@ -143,8 +155,9 @@ public struct FeedbackSettings: Codable, Equatable, Sendable {
     public var defaults: [String: EventFeedback]
     /// Keyed by `OperationKind.rawValue`, then `QueueOutcome.rawValue`.
     public var overrides: [String: [String: EventFeedback]]
-    /// Keeps an explicit return to the Any operation setting after the one-time migration.
-    private var finderSoundsVersion = 1
+    /// Keeps an explicit return to the Any operation setting after the one-time migrations
+    /// (1: Finder's sounds, 2: connecting and disconnecting).
+    private var finderSoundsVersion = 2
 
     private static let finishedSounds: [OperationKind: SoundChoice] = [
         .copy: SystemSoundFiles.volumeMount,
@@ -164,6 +177,7 @@ public struct FeedbackSettings: Codable, Equatable, Sendable {
         defaults = Dictionary(uniqueKeysWithValues: Self.standardDefaults.map { ($0.key.rawValue, $0.value) })
         overrides = [:]
         applyFinderSounds()
+        applyConnectionFeedback()
     }
 
     public init(from decoder: Decoder) throws {
@@ -174,7 +188,21 @@ public struct FeedbackSettings: Codable, Equatable, Sendable {
         for (key, value) in d.defaults where defaults[key] == nil { defaults[key] = value }
         let version = try c.decodeIfPresent(Int.self, forKey: .finderSoundsVersion) ?? 0
         if version < 1 { applyFinderSounds() }
-        finderSoundsVersion = max(1, version)
+        if version < 2 { applyConnectionFeedback() }
+        finderSoundsVersion = max(2, version)
+    }
+
+    /// Connections have their own words, and the sounds of a volume coming and going.
+    private mutating func applyConnectionFeedback() {
+        let events: [(OperationKind, QueueOutcome, EventFeedback)] = [
+            (.connect, .finished, EventFeedback(sound: SystemSoundFiles.volumeMount, speak: true, text: "Connected to {title}")),
+            (.connect, .failed, EventFeedback(sound: .system("Basso"), speak: true, text: "{reason}")),
+            (.connect, .cancelled, EventFeedback(sound: .none, speak: true, text: "Connection cancelled")),
+            (.disconnect, .finished, EventFeedback(sound: SystemSoundFiles.volumeUnmount, speak: true, text: "Disconnected from {title}")),
+        ]
+        for (kind, outcome, feedback) in events where override(for: kind, outcome) == nil {
+            setOverride(feedback, for: kind, outcome)
+        }
     }
 
     /// Replace only the old completion sound, preserving custom sounds and all speech settings.
@@ -207,7 +235,7 @@ public struct FeedbackSettings: Codable, Equatable, Sendable {
 
 /// The values a spoken text can use. Placeholders:
 /// {operation} "Copy", {verb} "copied", {done} "2 items", {count} "2", {total} "3 items",
-/// {title} the queue item's title, {reason} the error or the question.
+/// {title} the queue item's title or the server's name, {reason} the error or the question.
 public struct FeedbackValues: Sendable, Equatable {
     public var kind: OperationKindInfo
     public var title: String
@@ -226,7 +254,7 @@ public struct FeedbackValues: Sendable, Equatable {
 
 public enum FeedbackText {
     public static let placeholderHelp =
-        "{operation} name, {verb} past tense, {done} items done (\"2 items\"), {count} number done, {total} all items, {title} queue entry, {reason} error or question"
+        "{operation} name, {verb} past tense, {done} items done (\"2 items\"), {count} number done, {total} all items, {title} queue entry or server, {reason} error or question"
 
     public static func items(_ n: Int) -> String { n == 1 ? "1 item" : "\(n) items" }
 

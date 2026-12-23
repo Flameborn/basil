@@ -94,6 +94,33 @@ import Testing
         #expect(item.log.contains { $0.contains("no longer on the server") })
     }
 
+    /// Shift+F4 on a server: a new name is uploaded without a question; a file someone made there
+    /// meanwhile is asked about and kept unless the user replaces it.
+    @Test(arguments: [nil, false, true] as [Bool?], [true, false])
+    func newFileIsUploadedAndNeverReplacesWithoutAsking(replaceExisting: Bool?, secure: Bool) async throws {
+        let box = try Sandbox()
+        try box.mkdir("server")
+        try box.mkdir("copy")
+        let server = VFSPath.local(box.url.path + "/server/new.txt")
+        if replaceExisting != nil { try box.write("server/new.txt", Data("theirs".utf8)) }
+        let copy = try box.write("copy/new.txt", Data("my new file".utf8))
+        let queue = FileOperationQueue()
+        var questions: [ChangedOnServer] = []
+        queue.promptHandler = { _, prompt in
+            guard case .changedOnServer(let c) = prompt else { return .itemFailed(.cancel) }
+            questions.append(c)
+            return .changedOnServer(replace: replaceExisting == true)
+        }
+        let op = UploadEditedCopyOperation(copy: copy, destination: server, downloaded: nil, isNew: true, server: "test",
+                                           registry: registry, options: SecureCopyOptions(secure: secure))
+        let item = await run(queue, op)
+        #expect(questions.count == (replaceExisting == nil ? 0 : 1))
+        #expect(questions.allSatisfy { $0.then == nil })
+        #expect(item.state == (replaceExisting == false ? .cancelled : .finished))
+        #expect(try contents(server) == Data((replaceExisting == false ? "theirs" : "my new file").utf8))
+        #expect((op.result.fingerprint == nil) == (replaceExisting == false))
+    }
+
     @Test func sameFingerprintIsUnchanged() {
         let a = FileFingerprint(kind: .file, size: 3, modifiedNanos: 1_000_000_000, changedNanos: 5, fileID: 7)
         var b = a

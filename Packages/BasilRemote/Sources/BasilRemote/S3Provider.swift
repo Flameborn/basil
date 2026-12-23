@@ -376,6 +376,10 @@ public final class S3Provider: WritableProvider, ConnectedProvider, SharedLinkPr
                             failure: { self.failure($0, "Reading \(path.name)", path) })
     }
 
+    public func checkNewFile(at path: VFSPath) async throws {
+        guard let (_, key) = split(path), !key.isEmpty else { throw VFSError.failed("Files can only be created inside a bucket") }
+    }
+
     public func createFile(_ path: VFSPath) async throws -> any WritableFile {
         guard let (bucket, key) = split(path), !key.isEmpty else { throw VFSError.alreadyExists(path) }
         if try await find(path) != nil { throw VFSError.alreadyExists(path) }

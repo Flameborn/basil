@@ -239,12 +239,18 @@ extension MainWindowController {
                 pane.report("Commands run only in folders on this Mac or on mounted shares")
                 return
             }
+            let folderName = pane.commandLineFolderName
             pane.hideCommandLine()
-            CommandOutputWindowController.run(command, in: URL(fileURLWithPath: local.path, isDirectory: true),
-                                              folderName: pane.commandLineFolderName,
-                                              shell: settings.settings.commandLineShell,
-                                              announce: { [weak self] in self?.announce($0) },
-                                              finished: { [weak self] in self?.commandLineFinished(in: directory) })
+            Task {
+                // VoiceOver follows the focus back to the list and raises the main window (it sets
+                // AXMain) about 0.1 s later; an output window opened before that ended up behind it.
+                if NSWorkspace.shared.isVoiceOverEnabled { try? await Task.sleep(for: .milliseconds(300)) }
+                CommandOutputWindowController.run(command, in: URL(fileURLWithPath: local.path, isDirectory: true),
+                                                  folderName: folderName,
+                                                  shell: settings.settings.commandLineShell,
+                                                  announce: { [weak self] in self?.announce($0) },
+                                                  finished: { [weak self] in self?.commandLineFinished(in: directory) })
+            }
         }
     }
 

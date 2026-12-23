@@ -45,4 +45,31 @@ import Testing
         #expect(copies.edits.first?.server == uploaded)
         copies.removeAll()
     }
+
+    /// Shift+F4 on a server: an empty copy that uploads itself once saved, and not again while its
+    /// upload is in the queue.
+    @Test func newServerFileStartsEmptyAndUploadsItself() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("basil-copies-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let registry = ProviderRegistry()
+        registry.register(LocalProvider())
+        let copies = TemporaryCopies(root: base, registry: registry)
+        let entry = VFSPath.local("/server/new.txt")
+        let copy = try copies.newForEditing(entry)
+        #expect(copy.name == "new.txt")
+        #expect(try Data(contentsOf: URL(fileURLWithPath: copy.path)).isEmpty)
+        #expect(copies.changedEdits().isEmpty)
+        #expect(try copies.newForEditing(entry) == copy)
+
+        try Data("text".utf8).write(to: URL(fileURLWithPath: copy.path))
+        let edit = try #require(copies.changedEdits().first)
+        #expect(edit.isNew && edit.uploadsItself && edit.server == nil)
+        copies.setUploading(edit.id, true)
+        #expect(copies.changedEdits().isEmpty)
+        #expect(copies.unsavedEdits().count == 1)
+        copies.setUploading(edit.id, false)
+        copies.stopUploadingItself(edit.id)
+        #expect(copies.changedEdits().first?.uploadsItself == false)
+        copies.removeAll()
+    }
 }

@@ -239,6 +239,8 @@ public final class SMBProvider: ConnectedProvider, WritableProvider, LocalBacked
         try await onLocal(path) { try await local.openForReading($0.local, bypassCache: bypassCache) }
     }
 
+    public func checkNewFile(at path: VFSPath) async throws { try refuseShareLevel(path, "Files") }
+
     public func createFile(_ path: VFSPath) async throws -> any WritableFile {
         try refuseShareLevel(path, "Files")
         return try await onLocal(path) { resolved in

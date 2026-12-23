@@ -6,9 +6,9 @@ import BasilIntegrations
 /// The window opens once the command prints something, after a second, or when it fails; a
 /// command that finishes quickly, silently and successfully only says "Finished". The output is
 /// a read-only text view (arrow keys and VoiceOver read it line by line); above it a status line
-/// ("Running in Downloads", "Finished, 12 lines", "Failed, exit code 1", "Stopped"), which is
-/// spoken when it ends. Stop (Cmd+Period), Run Again, Close (Escape, Cmd+W; stops a running
-/// command first).
+/// ("Running in Downloads", "Finished, 12 lines", "Failed, exit code 1", "Stopped"). At the end
+/// the result is spoken: a few lines whole, of longer output the last line (`SpokenOutput`).
+/// Stop (Cmd+Period), Run Again, Close (Escape, Cmd+W; stops a running command first).
 @MainActor
 final class CommandOutputWindowController: NSWindowController, NSWindowDelegate {
     private static var open: [ObjectIdentifier: CommandOutputWindowController] = [:]
@@ -24,7 +24,7 @@ final class CommandOutputWindowController: NSWindowController, NSWindowDelegate 
     /// The shell from Settings (nil or empty: the login shell).
     private var shellPath: String?
     private var generation = 0
-    private var lineCount = 0
+    private var output = SpokenOutput()
     private var trimmed = false
     private var shown = false
 
@@ -133,7 +133,7 @@ final class CommandOutputWindowController: NSWindowController, NSWindowDelegate 
         generation += 1
         let current = generation
         textView.string = ""
-        lineCount = 0
+        output = SpokenOutput()
         trimmed = false
         setStatus("Running in \(folderName)")
         stopButton.isEnabled = true
@@ -167,7 +167,7 @@ final class CommandOutputWindowController: NSWindowController, NSWindowDelegate 
     }
 
     private func append(_ text: String) {
-        lineCount += text.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
+        output.append(text)
         let storage = textView.textStorage!
         let atEnd = textView.visibleRect.maxY >= textView.bounds.maxY - 4
         storage.append(NSAttributedString(string: text, attributes: [
@@ -188,7 +188,7 @@ final class CommandOutputWindowController: NSWindowController, NSWindowDelegate 
         stopButton.isEnabled = false
         againButton.isEnabled = true
         let hasOutput = !textView.string.isEmpty
-        let lines = !hasOutput ? "no output" : lineCount <= 1 ? "1 line" : "\(lineCount) lines"
+        let lines = !hasOutput ? "no output" : output.lineCount <= 1 ? "1 line" : "\(output.lineCount) lines"
         let message: String
         switch outcome {
         case .exited(0): message = "Finished, \(lines)"
@@ -204,7 +204,11 @@ final class CommandOutputWindowController: NSWindowController, NSWindowDelegate 
             return
         }
         showWindow()
-        announce(message)
+        switch outcome {
+        case .exited(0): announce(output.message("Finished"))
+        case .exited(let code): announce(output.message("Failed, exit code \(code)"))
+        case .stopped: announce(message)
+        }
     }
 
     private func setStatus(_ text: String) {

@@ -1074,6 +1074,12 @@ final class PaneViewController: NSViewController {
         delegate?.pane(self, announceImmediately: message)
     }
 
+    /// Shows a message in the status line without a sound or speech, for events that have their own.
+    func showStatus(_ message: String, isError: Bool = false) {
+        statusLabel.stringValue = message
+        statusLabel.textColor = isError ? Theme.errorText : Theme.barText
+    }
+
     private static func fallbackDirectory(for directory: VFSPath) -> VFSPath? {
         let home = VFSPath.local(FileManager.default.homeDirectoryForCurrentUser.path)
         // Inside an archive: start from the folder holding the outermost archive.

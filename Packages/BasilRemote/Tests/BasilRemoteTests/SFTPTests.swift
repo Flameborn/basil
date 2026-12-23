@@ -388,6 +388,43 @@ private final class Monitor: TransferMonitor {
         #expect(try Data(contentsOf: served) == Data("someone else".utf8))
     }
 
+    /// Shift+F4 on the server: the new file goes up without a question, a later save too; a file
+    /// of that name someone else made first is asked about.
+    @MainActor
+    @Test func uploadsANewFileButAsksWhenSomeoneMadeItFirst() async throws {
+        let box = try RemoteSandbox()
+        let (registry, sftp, root) = try await connect(box)
+        defer { Task { await registry.disconnect(root.location) } }
+        let served = URL(fileURLWithPath: box.path).appendingPathComponent("new.txt")
+        let remote = root.appending("new.txt")
+        await #expect(throws: VFSError.notFound(remote)) { _ = try await sftp.item(at: remote) }
+        let copy = try localFile(box, "draft.txt", Data("first".utf8))
+        let queue = FileOperationQueue()
+        var asked = 0
+        queue.promptHandler = { _, _ in asked += 1; return .changedOnServer(replace: false) }
+        func upload(_ then: FileFingerprint?) async -> (QueueItem, UploadEditedCopyOperation) {
+            let op = UploadEditedCopyOperation(copy: copy, destination: remote, downloaded: then, isNew: true, server: "test",
+                                               registry: registry, options: SecureCopyOptions())
+            let item = queue.add(op)
+            while !item.state.isDone { try? await Task.sleep(for: .milliseconds(20)) }
+            return (item, op)
+        }
+        let (first, op) = await upload(nil)
+        #expect(first.state == .finished)
+        #expect(try Data(contentsOf: served) == Data("first".utf8))
+        try Data("second save".utf8).write(to: URL(fileURLWithPath: copy.path))
+        let (second, _) = await upload(try #require(op.result.fingerprint))
+        #expect(second.state == .finished)
+        #expect(asked == 0)
+        #expect(try Data(contentsOf: served) == Data("second save".utf8))
+
+        try Data("theirs".utf8).write(to: served)
+        let (third, _) = await upload(nil)
+        #expect(asked == 1)
+        #expect(third.state == .cancelled)
+        #expect(try Data(contentsOf: served) == Data("theirs".utf8))
+    }
+
     // Local source changing while it is copied to the server: the delta pass writes into the
     // remote partial file at offsets and truncates it.
 

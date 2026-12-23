@@ -54,10 +54,11 @@ public struct ChangedOnServer: Sendable, Equatable {
     public let path: VFSPath
     /// Where the file lives, e.g. "alice@example.com".
     public let server: String
-    public let then: FileFingerprint
+    /// nil: a new file made with Shift+F4, which was not on the server when it was started.
+    public let then: FileFingerprint?
     public let now: FileFingerprint
 
-    public init(path: VFSPath, server: String, then: FileFingerprint, now: FileFingerprint) {
+    public init(path: VFSPath, server: String, then: FileFingerprint?, now: FileFingerprint) {
         self.path = path
         self.server = server
         self.then = then

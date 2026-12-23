@@ -672,6 +672,10 @@ public final class GoogleDriveProvider: WritableProvider, ConnectedProvider, Sha
            failure: { self.failure($0, "Reading \(path.name)", path) })
     }
 
+    public func checkNewFile(at path: VFSPath) async throws {
+        if let folder = path.parent { _ = try await writableFolder(folder, for: path) }
+    }
+
     public func createFile(_ path: VFSPath) async throws -> any WritableFile {
         guard let folder = path.parent else { throw VFSError.alreadyExists(path) }
         let parent = try await writableFolder(folder, for: path)

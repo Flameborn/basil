@@ -47,6 +47,11 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
     public var leftoverRoots: AppLeftoverFinder.Roots = .system
     /// Sign-ins on a website open the browser (UI tests turn it off).
     public var opensBrowser = true
+    /// Opens a local file in an editor (an app's path, nil for the default app). UI tests put a
+    /// stand-in here, so no app opens.
+    public var openEditor: @MainActor (URL, String?) async throws -> Void = { file, app in
+        try await EditorLauncher.open(file, editorAppPath: app)
+    }
     /// Removes items the user may not remove after macOS's password dialog (F8, Shift+F8).
     /// Nil in UI tests, where a permission error is just an error.
     public var administrator: AdministratorRemoval? = .system

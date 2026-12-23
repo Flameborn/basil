@@ -8,6 +8,13 @@ Interrupting speech, keys in text fields, First Setup and Settings (2026-12-23, 
 - First Setup (was the Full Disk Access window) also offers the optional administrator helper. It still shows only while Full Disk Access is missing; everyone else installs the helper in Settings > General.
 - Settings reorganised: General (updates, administrator helper), Display, Views and Columns, Themes, Navigation and Selection, Bookmarks, File Operations (was Copying), Confirmations, Search and Disk Usage (index, saved scans), Editor and Terminal, Sounds and Speech, Keys, Menus, Start Menu, Plugins.
 
+Connection sounds, spoken command output, Shift+F4 on servers (2026-12-23, requested):
+- Connecting and disconnecting have sounds and speech in Settings > Sounds and Speech (kinds connect and disconnect). Decided by Claude (change if wrong): Volume Mount and Volume Unmount, Basso for a failed connection, no sound for a cancelled one. Saved settings get them once.
+- Start menu shell commands and the command line speak their output. Decided by Claude (change if wrong): up to 10 lines and 600 characters whole, of longer output the number of lines and the last one.
+- Shift+F4 on servers opens an empty local copy; the first save puts it on the server, so a file closed without saving never gets there. Uploads run when Basil comes to the front, like for F4, without a question; later saves too. A file someone else made or changed there meanwhile is asked about first.
+- Bug fix found on the way: with VoiceOver on, the command line's output window could end up behind the main window (VoiceOver raised that one while following the focus to the list); the command now starts 0.3 s later then.
+- The SMB, S3, Nextcloud and ownCloud tests were not run (Docker off).
+
 ## Earlier (2026-12-17)
 
 Go to Root (2026-12-17, requested): Commands > Go To > Go to Root (`go.root`, Cmd+Backslash, TC's Ctrl+Backslash; also in the command palette like every command) goes to the top of the place the active pane shows: the volume of a local folder (startup disk "/", a disk image, a drive, a mounted share under /Volumes), the top of a server connection, the root of the archive the pane is in; search results go to the root of the folder searched. The cursor lands on the folder leading back; at the top it says "Already at the root". `PaneViewController.goToRoot` uses the path bar's parts (`PathBar.segments`). The option asked for ("go to the root when a volume is opened") already existed: Settings > Navigation, "Go to the root when choosing a volume" (`goToRootOnVolumeSwitch`, Locations menu and drive bar); server connections already open at their start folder. Key names: backslash reads "Backslash" ("Cmd+Backslash"), not the symbol. UI test `testGoToRootGoesToTheTopOfTheVolume` (through the menu). Keys typed by UI tests did not reach the app on 2026-12-17 (`testPathBarGoesToAnyPartOfThePath` fails at Enter with or without this change). Not yet tried by the user with VoiceOver.
@@ -144,6 +151,8 @@ Also on 2026-11-22: a TC-style pane context menu (right click, VO+Shift+M, Shift
 
 ## Decisions log
 
+- 2026-12-23 (user): connecting and disconnecting have configurable sounds like queue items; Start menu shell commands speak their output; a new file (Shift+F4) on a server is uploaded after a save without asking, after a check that nobody else made it there meanwhile.
+- 2026-12-23 (Claude, change if wrong): the connection sounds, the limits of spoken output, and a new server file existing only as a local copy until its first save (see Current state).
 - 2026-12-23 (user): the administrator helper is installable from the first screen, which is called First Setup and keeps the Full Disk Access part; the helper's settings are in General. Decided by Claude (change if wrong): the helper is optional there; the order and names of the Settings sections; saved Disk Usage scans moved from General to Search and Disk Usage; F keys and Option+arrows typed in other windows never reach the panes, Cmd keys such as Cmd+K still do.
 
 - 2026-12-17 (Claude, change if wrong): Go to Root inside an archive goes to the archive's root, not the root of the volume holding it (Backspace at the archive's root leaves it); default key Cmd+Backslash after TC's Ctrl+Backslash (the Hungarian layout types backslash with Option, so it may need another key in Settings > Keys).

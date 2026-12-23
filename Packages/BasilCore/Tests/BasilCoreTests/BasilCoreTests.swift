@@ -368,7 +368,7 @@ import Testing
             (.trash, root + "/dock/drag to trash.aif"),
             (.delete, root + "/finder/empty trash.aif"),
         ]
-        #expect(f.overrides.count == 4)
+        #expect(f.overrides.count == 6)
         for (kind, path) in expected {
             #expect(f.override(for: kind, .finished)?.sound == .file(path))
             #expect(f.feedback(for: kind, .finished).speak)
@@ -410,7 +410,7 @@ import Testing
         old.overrides = [:]
         old.defaults[QueueOutcome.finished.rawValue]?.sound = .system("Ping")
         let migrated = try decodeLegacy(old)
-        #expect(migrated.overrides.isEmpty)
+        #expect(Set(migrated.overrides.keys) == ["connect", "disconnect"])
         #expect(migrated.feedback(for: .copy, .finished).sound == .system("Ping"))
 
         var restored = FeedbackSettings()
@@ -419,8 +419,33 @@ import Testing
         }
         let roundTrip = try JSONDecoder().decode(FeedbackSettings.self, from: JSONEncoder().encode(restored))
         #expect(roundTrip == restored)
-        #expect(roundTrip.overrides.isEmpty)
+        #expect(Set(roundTrip.overrides.keys) == ["connect", "disconnect"])
         #expect(roundTrip.feedback(for: .copy, .finished).sound == .system("Glass"))
+    }
+
+    /// Settings saved before connections had sounds get them once; going back to the Any
+    /// operation setting then stays.
+    @Test func connectionsHaveTheirOwnSoundsAndWords() throws {
+        let data = try JSONEncoder().encode(FeedbackSettings())
+        var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        json["finderSoundsVersion"] = 1
+        json["overrides"] = [String: Any]()
+        var f = try JSONDecoder().decode(FeedbackSettings.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(Set(f.overrides.keys) == ["connect", "disconnect"])
+        func text(_ kind: OperationKind, _ outcome: QueueOutcome) -> String {
+            FeedbackText.render(f.feedback(for: kind, outcome).text,
+                                FeedbackValues(kind: OperationKindCatalog.info(kind), title: "alice@example.com", done: 1, total: 1,
+                                               reason: "Host not found"))
+        }
+        #expect(f.feedback(for: .connect, .finished).sound == SystemSoundFiles.volumeMount)
+        #expect(f.feedback(for: .disconnect, .finished).sound == SystemSoundFiles.volumeUnmount)
+        #expect(text(.connect, .finished) == "Connected to alice@example.com")
+        #expect(text(.connect, .failed) == "Host not found")
+        #expect(text(.disconnect, .finished) == "Disconnected from alice@example.com")
+        #expect(OperationKindCatalog.info(.disconnect).outcomes == [.finished])
+        f.setOverride(nil, for: .connect, .finished)
+        let again = try JSONDecoder().decode(FeedbackSettings.self, from: JSONEncoder().encode(f))
+        #expect(again.override(for: .connect, .finished) == nil)
     }
 }
 
