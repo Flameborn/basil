@@ -245,7 +245,7 @@ final class PaneViewController: NSViewController {
         defaults.set(id, forKey: "pane.\(side.identifier).view")
         rebuildColumnsKeepingCursor()
         tabsDirectoryChanged()
-        if announce { delegate?.pane(self, announce: "\(currentView.name) view") }
+        if announce { delegate?.pane(self, announceImmediately: "\(currentView.name) view") }
     }
 
     /// Switching tabs: the tab's view, sort order and View Options, without speech (the tab is announced).
@@ -699,18 +699,18 @@ final class PaneViewController: NSViewController {
             let notice = Task { [weak self] in
                 try await Task.sleep(for: .seconds(1))
                 guard let self else { return }
-                self.delegate?.pane(self, announce: "Calculating")
+                self.delegate?.pane(self, announceImmediately: "Calculating")
             }
             defer { notice.cancel() }
             guard let self else { return }
             do {
                 let results = try await self.model.calculateSizes(of: folders.map(\.path))
                 notice.cancel()
-                self.delegate?.pane(self, announce: self.describeTotals(results, folders: folders))
+                self.delegate?.pane(self, announceImmediately: self.describeTotals(results, folders: folders))
                 self.updateStatus()
             } catch is CancellationError {
             } catch {
-                self.delegate?.pane(self, announce: Self.describe(error))
+                self.delegate?.pane(self, announceImmediately: Self.describe(error))
             }
         }
     }
@@ -730,7 +730,7 @@ final class PaneViewController: NSViewController {
             let notice = Task { [weak self] in
                 try await Task.sleep(for: .seconds(1))
                 guard let self else { return }
-                self.delegate?.pane(self, announce: "Calculating")
+                self.delegate?.pane(self, announceImmediately: "Calculating")
             }
             defer { notice.cancel() }
             var total = DirectoryTotals()
@@ -753,7 +753,7 @@ final class PaneViewController: NSViewController {
             func count(_ n: Int, _ word: String) -> String { "\(n.formatted()) \(word)\(n == 1 ? "" : "s")" }
             var text = "Calculated \(count(done, "folder")), \(self.formatters.size.string(total.bytes))"
             if total.unreadable > 0 { text += ", \(count(total.unreadable, "folder")) could not be read" }
-            self.delegate?.pane(self, announce: text)
+            self.delegate?.pane(self, announceImmediately: text)
         }
     }
 
@@ -770,17 +770,17 @@ final class PaneViewController: NSViewController {
             let notice = Task { [weak self] in
                 try await Task.sleep(for: .seconds(1))
                 guard let self else { return }
-                self.delegate?.pane(self, announce: "Counting")
+                self.delegate?.pane(self, announceImmediately: "Counting")
             }
             defer { notice.cancel() }
             guard let self else { return }
             do {
                 let total = try await self.model.countFiles(in: targets)
                 notice.cancel()
-                self.delegate?.pane(self, announce: Self.describeCount(total, name: name, folders: targets.count))
+                self.delegate?.pane(self, announceImmediately: Self.describeCount(total, name: name, folders: targets.count))
             } catch is CancellationError {
             } catch {
-                self.delegate?.pane(self, announce: Self.describe(error))
+                self.delegate?.pane(self, announceImmediately: Self.describe(error))
             }
         }
     }
@@ -816,7 +816,13 @@ final class PaneViewController: NSViewController {
                 guard !Task.isCancelled else { break }
                 self.updateStatus()
                 if self.spaceSizeQueue.isEmpty, self.model.selected.contains(next.path) {
-                    self.delegate?.pane(self, announce: "\(next.name), \(self.formatters.size.string(totals.bytes))")
+                    let text = "\(next.name), \(self.formatters.size.string(totals.bytes))"
+                    // Once the cursor has moved on, the row being read is not cut off.
+                    if self.cursorPath == next.path {
+                        self.delegate?.pane(self, announceImmediately: text)
+                    } else {
+                        self.delegate?.pane(self, announce: text)
+                    }
                 }
             }
             if let self, self.spaceSizeRun == run { self.spaceSizeTask = nil }
@@ -1065,7 +1071,7 @@ final class PaneViewController: NSViewController {
         NSSound.beep()
         statusLabel.stringValue = message
         statusLabel.textColor = Theme.errorText
-        delegate?.pane(self, announce: message)
+        delegate?.pane(self, announceImmediately: message)
     }
 
     private static func fallbackDirectory(for directory: VFSPath) -> VFSPath? {
@@ -1223,7 +1229,7 @@ extension PaneViewController: NSTableViewDataSource, NSTableViewDelegate {
               let d = tableView.sortDescriptors.first, let key = d.key.flatMap(SortKey.init(rawValue:)) else { return }
         model.setSortOrder(ListSortOrder(key: key, ascending: d.ascending, foldersFirst: effectiveFoldersFirst), cursor: cursorPath)
         tabsDirectoryChanged()
-        delegate?.pane(self, announce: key == .unsorted ? "Unsorted"
+        delegate?.pane(self, announceImmediately: key == .unsorted ? "Unsorted"
                        : "Sorted by \(key.spokenName), \(d.ascending ? "ascending" : "descending")")
     }
 

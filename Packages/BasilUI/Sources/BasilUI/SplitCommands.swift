@@ -123,7 +123,7 @@ extension MainWindowController {
     /// Files > Split > Split File: the cursor file, into the other pane's folder.
     func splitFile() {
         guard let item = activePane.cursorItem else { return announceImmediately("No items") }
-        guard case .file = item.kind else { return announce("Choose a file to split") }
+        guard case .file = item.kind else { return announceImmediately("Choose a file to split") }
         guard let window, ensureReadable(activePane.model.directory) else { return }
         let other = otherPane.model.directory
         let home = VFSPath.local(FileManager.default.homeDirectoryForCurrentUser.path)
@@ -180,7 +180,7 @@ extension MainWindowController {
     /// Files > Split > Combine Files: joins the parts the cursor file (any part, or the SFV) belongs
     /// to, by default into the other pane's folder.
     func combineFiles() {
-        guard let item = activePane.cursorItem, case .file = item.kind else { return announce("Choose a part, such as name.001") }
+        guard let item = activePane.cursorItem, case .file = item.kind else { return announceImmediately("Choose a part, such as name.001") }
         guard let window, ensureReadable(activePane.model.directory) else { return }
         let pane = activePane
         let other = otherPane.model.directory

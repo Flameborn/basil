@@ -16,21 +16,36 @@ extension PaneUITests {
         return settings
     }
 
-    /// The sidebar has General (updates) and Search (the index of the startup disk and other volumes).
+    /// The sidebar has General (updates, the administrator helper) and Search and Disk Usage (the
+    /// index of the startup disk and other volumes).
     func testSettingsSidebarGeneralAndSearch() throws {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
         let settings = openSettingsSection("General")
         let updates = settings.descendants(matching: .any).matching(NSPredicate(format: "label == 'Check for updates automatically'")).firstMatch
         XCTAssertTrue(updates.waitForExistence(timeout: 2), settings.debugDescription)
         XCTAssertTrue(settings.buttons["Check for Updates Now"].exists)
+        let helper = settings.staticTexts["settings.helperStatus"]
+        XCTAssertEqual((helper.value as? String) ?? helper.label, "Administrator helper: Not installed")
+        XCTAssertTrue(settings.buttons["Open Login Items Settings"].exists, settings.debugDescription)
+        XCTAssertFalse(settings.buttons["Remove Helper"].isEnabled)
+        settings.buttons["Install Helper"].click()
+        XCTAssertTrue(waitFor { settings.buttons["Remove Helper"].isEnabled }, settings.debugDescription)
+        XCTAssertFalse(settings.buttons["Install Helper"].isEnabled)
+        try audit(app) { issue in
+            if issue.auditType == .action, let element = issue.element, !element.isEnabled { return true }
+            if self.isCoveredElsewhere(issue, by: settings) { return true }
+            print("AUDIT settings general: \(issue.auditType) \(issue.compactDescription) element=\(issue.element?.debugDescription.prefix(300) ?? "nil")")
+            return false
+        }
+        settingsSection("General", in: settings).click()
         // The sidebar is a list with the keyboard focus: Down and Up change the section.
         let sidebar = settings.tables["settings.sections"]
         XCTAssertTrue(waitFor { (sidebar.value(forKey: "hasKeyboardFocus") as? Bool) == true }, sidebar.debugDescription)
         sidebar.typeKey(.downArrow, modifierFlags: [])
-        XCTAssertTrue(waitFor { settings.buttons["New View"].exists }, settings.debugDescription)
+        XCTAssertTrue(waitFor { !settings.buttons["Check for Updates Now"].exists }, settings.debugDescription)
         sidebar.typeKey(.upArrow, modifierFlags: [])
         XCTAssertTrue(waitFor { settings.buttons["Check for Updates Now"].exists }, settings.debugDescription)
-        settingsSection("Search", in: settings).click()
+        settingsSection("Search and Disk Usage", in: settings).click()
         let boot = settings.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH ', startup disk'")).firstMatch
         XCTAssertTrue(boot.waitForExistence(timeout: 2), settings.debugDescription)
         XCTAssertEqual(boot.value as? Int, 1)
@@ -39,6 +54,30 @@ extension PaneUITests {
             print("AUDIT settings search: \(issue.auditType) \(issue.compactDescription) element=\(issue.element?.debugDescription.prefix(300) ?? "nil")")
             return false
         }
+        settings.typeKey("w", modifierFlags: .command)
+    }
+
+    /// Option+Left and Option+Right move by word in a field instead of running Back and Forward in
+    /// the pane behind, also right after the menus were opened (which gives their items the keys).
+    func testOptionArrowsMoveByWordInFields() {
+        XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
+        for menu in ["Commands", "Mark"] {
+            app.menuBars.menuBarItems[menu].click()
+            app.typeKey(.escape, modifierFlags: [])
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        let settings = openSettingsSection("Keys")
+        let field = settings.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 2), settings.debugDescription)
+        field.click()
+        field.typeText("copy move")
+        field.typeKey(.leftArrow, modifierFlags: .option)
+        field.typeText("x")
+        XCTAssertTrue(waitFor { field.value as? String == "copy xmove" }, "\(field.value ?? "")")
+        // Cmd+A stays the field's own Select All (Mark > Select All has the same key).
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText("y")
+        XCTAssertTrue(waitFor { field.value as? String == "y" }, "\(field.value ?? "")")
         settings.typeKey("w", modifierFlags: .command)
     }
 
@@ -57,7 +96,7 @@ extension PaneUITests {
         field.click()
         field.typeKey("a", modifierFlags: .command)
         field.typeText("#DDDDDD\r")
-        XCTAssertTrue(waitFor { messageText().hasPrefix("Not changed: Text on pane background would be") }, messageText())
+        XCTAssertTrue(waitFor { messageText().hasPrefix("Not changed: Text on pane background would be") }, "\(messageText()), field \(field.value ?? "")")
         XCTAssertTrue(waitFor { (field.value as? String) == "#1A1A1A" }, "\(field.value ?? "")")
         field.typeKey("a", modifierFlags: .command)
         field.typeText("#000000\r")

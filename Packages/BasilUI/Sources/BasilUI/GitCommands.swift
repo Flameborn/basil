@@ -46,11 +46,11 @@ extension MainWindowController {
     func activeRepositoryRoot() async -> String? {
         guard let git else { return nil }
         guard let local = providers.localPath(of: activePane.model.directory) else {
-            announce("Git works only in local folders and folders on mounted shares")
+            announceImmediately("Git works only in local folders and folders on mounted shares")
             return nil
         }
         guard let root = await git.repositoryRoot(of: local.path) else {
-            announce("\(activePane.model.directory.name.isEmpty ? local.path : activePane.model.directory.name) is not in a Git repository")
+            announceImmediately("\(activePane.model.directory.name.isEmpty ? local.path : activePane.model.directory.name) is not in a Git repository")
             return nil
         }
         return root

@@ -180,7 +180,7 @@ extension MainWindowController {
         guard !items.isEmpty else { return announceImmediately("No items") }
         guard let window, ensureReadable(activePane.model.directory) else { return }
         let formats = providers.packFormats
-        guard !formats.isEmpty else { return announce("No archive formats available") }
+        guard !formats.isEmpty else { return announceImmediately("No archive formats available") }
         let s = settings.settings
         let formatID = formats.contains { $0.id == s.packFormat } ? s.packFormat : formats[0].id
         let fileExtension = formats.first { $0.id == formatID }?.fileExtension ?? formatID

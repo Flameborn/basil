@@ -64,7 +64,7 @@ extension MainWindowController {
                 }
             } catch is CancellationError {
             } catch {
-                announce("Could not edit \(entry.name): \(error.localizedDescription)")
+                announceImmediately("Could not edit \(entry.name): \(error.localizedDescription)")
             }
         }
     }
@@ -84,7 +84,7 @@ extension MainWindowController {
                 }
             } catch is CancellationError {
             } catch {
-                announce("Could not edit \(path.name): \(error.localizedDescription)")
+                announceImmediately("Could not edit \(path.name): \(error.localizedDescription)")
             }
         }
     }

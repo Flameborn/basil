@@ -214,14 +214,14 @@ extension PaneViewController {
 
     /// Cmd+1 ... Cmd+9.
     func goToTab(_ number: Int) {
-        guard tabs.indices.contains(number - 1) else { return delegate?.pane(self, announce: "No tab \(number)") ?? () }
+        guard tabs.indices.contains(number - 1) else { return delegate?.pane(self, announceImmediately: "No tab \(number)") ?? () }
         switchToTab(number - 1)
     }
 
     func toggleTabLock() {
         tabs[activeTabIndex].locked.toggle()
         tabsChanged()
-        delegate?.pane(self, announce: tabs[activeTabIndex].locked ? "Tab locked" : "Tab unlocked")
+        delegate?.pane(self, announceImmediately: tabs[activeTabIndex].locked ? "Tab locked" : "Tab unlocked")
     }
 
     /// An empty name goes back to the folder name.

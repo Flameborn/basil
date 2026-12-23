@@ -130,7 +130,7 @@ extension MainWindowController {
         guard !items.isEmpty else { return announceImmediately("No items") }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(items.map(text).joined(separator: "\n"), forType: .string)
-        announce(items.count == 1 ? "\(what) copied" : "\(items.count) \(what.lowercased())s copied")
+        announceImmediately(items.count == 1 ? "\(what) copied" : "\(items.count) \(what.lowercased())s copied")
     }
 
     /// The selected items (or the cursor item) as files on the clipboard, like Finder's Copy, for
@@ -165,7 +165,7 @@ extension MainWindowController {
             }
             let slow = Task { [weak self] in
                 try await Task.sleep(for: .seconds(1))
-                self?.announce("Getting the link")
+                self?.announceImmediately("Getting the link")
             }
             defer { slow.cancel() }
             var links: [String] = []
@@ -182,7 +182,7 @@ extension MainWindowController {
             slow.cancel()
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(links.joined(separator: "\n"), forType: .string)
-            announce(links.count == 1 ? "Link copied" : "\(links.count) links copied")
+            announceImmediately(links.count == 1 ? "Link copied" : "\(links.count) links copied")
         }
     }
 

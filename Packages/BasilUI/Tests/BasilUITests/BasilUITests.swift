@@ -273,6 +273,68 @@ import Testing
         #expect(index >= 0 && (children[index] as AnyObject) === selected)
     }
 
+    /// Sorting and refreshing move rows: the message stays while the cursor is on the same item at
+    /// another row, and gives way when the cursor lands on another item.
+    @Test func immediateSpeechSurvivesAReloadThatMovesTheSameItem() throws {
+        final class Shifting: PaneTableViewKeyDelegate {
+            var offset = 0
+            func paneTable(_ table: PaneTableView, perform chord: KeyChord) -> Bool { false }
+            func paneTable(_ table: PaneTableView, typeAhead text: String) {}
+            func paneTableDidBecomeFirstResponder(_ table: PaneTableView) {}
+            func paneTableMenu(_ table: PaneTableView) -> NSMenu? { nil }
+            func paneTable(_ table: PaneTableView, spokenTextForRow row: Int, column: Int) -> String { "row \(row)" }
+            func paneTable(_ table: PaneTableView, identityOfRow row: Int) -> AnyHashable? { row - offset }
+        }
+        let rows = Rows()
+        let keys = Shifting()
+        let table = PaneTableView()
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name")))
+        table.dataSource = rows
+        table.keyDelegate = keys
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        scroll.documentView = table
+        let window = NSWindow(contentRect: scroll.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = scroll
+        table.reloadData()
+        #expect(window.makeFirstResponder(table))
+        table.selectRowIndexes(IndexSet(integer: 4), byExtendingSelection: false)
+        table.selectRowIndexes(IndexSet(integer: 5), byExtendingSelection: false)
+        #expect(table.speakImmediately("Sorted by size, descending"))
+        let message = try #require(table.accessibilityFocusedUIElement as? SpokenMessageElement)
+
+        keys.offset = 3
+        table.withoutFocusAnnouncements {
+            table.reloadData()
+            table.selectRowIndexes(IndexSet(integer: 8), byExtendingSelection: false)
+        }
+        table.rowsReplaced()
+        #expect((table.accessibilityFocusedUIElement as AnyObject) === message)
+
+        table.selectRowIndexes(IndexSet(integer: 9), byExtendingSelection: false)
+        #expect((table.accessibilityFocusedUIElement as AnyObject) === table.rowElement(9))
+    }
+
+    /// Which typed keys may run a command menu item.
+    @Test func menuKeysLeaveTextEditingAlone() {
+        let optionLeft = KeyChord(.left, .option), commandLeft = KeyChord(.left, [.command, .option])
+        let copy = KeyChord(.function(5)), connect = KeyChord(.character("k"), .command)
+        for chord in [optionLeft, commandLeft, copy, connect] {
+            #expect(!CommandMenuBuilder.takesKey(chord, focus: .fileList))
+            #expect(CommandMenuBuilder.takesKey(chord, focus: .mainWindow))
+        }
+        for focus in [CommandMenuBuilder.KeyFocus.mainWindowText, .otherWindow] {
+            #expect(!CommandMenuBuilder.takesKey(optionLeft, focus: focus))
+            #expect(!CommandMenuBuilder.takesKey(commandLeft, focus: focus))
+            #expect(!CommandMenuBuilder.takesKey(KeyChord(.character("="), .option), focus: focus))
+            #expect(CommandMenuBuilder.takesKey(connect, focus: focus))
+        }
+        #expect(CommandMenuBuilder.takesKey(copy, focus: .mainWindowText))
+        #expect(!CommandMenuBuilder.takesKey(copy, focus: .otherWindow))
+        #expect(!CommandMenuBuilder.takesKey(KeyChord(.function(8)), focus: .otherWindow))
+    }
+
     /// Space: "Selected, 2 items" is spoken through a focus change (an announcement cannot cut
     /// off VoiceOver's reading of a row). The message keeps focus through a reload of the same
     /// rows, and the next cursor move gives focus back to the row.

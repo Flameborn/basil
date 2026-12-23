@@ -121,7 +121,7 @@ extension MainWindowController {
             guard case .file = item.kind else { return false }
             return providers.containerOpener(forFile: item.path) != nil
         }
-        guard !archives.isEmpty else { return announce("No archives") }
+        guard !archives.isEmpty else { return announceImmediately("No archives") }
         guard let window else { return }
         let other = otherPane.model.directory
         let home = VFSPath.local(FileManager.default.homeDirectoryForCurrentUser.path)

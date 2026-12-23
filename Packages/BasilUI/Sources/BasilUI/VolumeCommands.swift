@@ -11,15 +11,15 @@ extension MainWindowController {
         let directory = activePane.model.directory
         let shown = Listings.info(directory.location)?.origin ?? directory
         guard let local = providers.localPath(of: shown.outermostContainer)?.path else {
-            return announce("This pane is not on a volume that can be ejected")
+            return announceImmediately("This pane is not on a volume that can be ejected")
         }
         Task {
             // statfs can wait on a network volume that stopped answering.
             guard let volume = await Task.detached(operation: { MountedVolumeInfo.containing(local) }).value else {
-                return announce("This pane is not on a volume that can be ejected")
+                return announceImmediately("This pane is not on a volume that can be ejected")
             }
             if volume.isStartupDisk {
-                return announce("\(volume.name) is the startup disk and can't be ejected")
+                return announceImmediately("\(volume.name) is the startup disk and can't be ejected")
             }
             await eject(volume)
         }

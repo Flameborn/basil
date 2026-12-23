@@ -6,7 +6,12 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
-- Go to Root (Commands, Go To, or Cmd+Backslash like Total Commander's Ctrl+Backslash): goes to the top of whatever the pane shows, a disk, disk image or mounted share, a server connection, or the archive you are in, with the cursor on the folder you came from. It is in the command palette too. To always land at the top when choosing a volume from the Locations menu, turn on "Go to the root when choosing a volume" in Settings, Navigation.
+- Go to Root (Commands, Go To, or Cmd+Backslash like Total Commander's Ctrl+Backslash): goes to the top of whatever the pane shows, a disk, disk image or mounted share, a server connection, or the archive you are in, with the cursor on the folder you came from. It is in the command palette too. To always land at the top when choosing a volume from the Locations menu, turn on "Go to the root when choosing a volume" in Settings, Navigation and Selection.
+- First Setup: the window that asks for Full Disk Access on the first launch now also offers to install the administrator helper, which Basil needs to copy, move, delete or measure items that belong to the system. It is optional; before, it was only offered when an operation needed it, so people who only used Disk Usage might never have had it.
+- The administrator helper is in Settings, General now (it was in Copying), and can be installed there too, not only removed.
+- Settings are in a more logical order, with related things together: Themes comes after Display and Views and Columns; Copying is now File Operations, with Progress, Copy and move, and Archives; Search is now Search and Disk Usage and has the saved Disk Usage scans; Navigation is now Navigation and Selection; Keys, Menus, Start Menu and Plugins are at the end. Settings opens on General from every menu and key.
+- Replies to your keys now cut off what VoiceOver is saying: Count Files, Calculate Folder Size, sorting, views, hidden files, Reread, copied paths, names and links, locking a tab, selection messages and the errors shown in a pane. Before, many of them waited until VoiceOver had finished.
+- Fix: Option+Left and Option+Right move by word in text fields, for example in Settings, instead of going back and forward in the pane behind. Other keys of menu commands, such as F5 and F8, no longer act on the panes either while you are in another window.
 
 ## 1.1.0 - 2026-12-17
 

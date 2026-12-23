@@ -44,7 +44,7 @@ extension MainWindowController {
     /// Checks the selected (or cursor) checksum files.
     func verifyChecksums() {
         let files = targetItems.filter { !$0.isDirectoryLike && ChecksumAlgorithm.isChecksumFile($0.name) }
-        guard !files.isEmpty else { return announce("No checksum files") }
+        guard !files.isEmpty else { return announceImmediately("No checksum files") }
         queue.add(VerifyChecksumsOperation(checksumFiles: files.map(\.path), registry: providers))
         activePane.model.deselectAll()
     }

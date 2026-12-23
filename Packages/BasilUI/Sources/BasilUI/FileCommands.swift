@@ -121,7 +121,7 @@ extension MainWindowController {
                                            confirm: "Rename", fieldLabel: "New name"),
                   !name.isEmpty, name != item.name else { return }
             guard !name.contains("/") else {
-                announce("A name cannot contain a slash")
+                announceImmediately("A name cannot contain a slash")
                 return
             }
             let destination = parent.appending(name)
@@ -198,7 +198,7 @@ extension MainWindowController {
         model.onUndo = { [weak self, weak controller] in
             guard let self else { return }
             controller?.close()
-            guard let undo = MultiRenameOperation.undo(log: log, registry: providers) else { return announce("Nothing to undo") }
+            guard let undo = MultiRenameOperation.undo(log: log, registry: providers) else { return announceImmediately("Nothing to undo") }
             let cursor = pane.cursorItem?.path
             let newCursor = undo.pairs.first { $0.source == cursor }?.destination ?? cursor
             let queued = queue.add(undo)
@@ -263,7 +263,7 @@ extension MainWindowController {
                                            confirm: "Create", fieldLabel: "File name"),
                   let path = resolve(name, relativeTo: directory) else { return }
             if let existing = try? await providers.provider(for: path.location).item(at: path) {
-                if existing.isDirectoryLike { return announce("\(path.name) is a folder") }
+                if existing.isDirectoryLike { return announceImmediately("\(path.name) is a folder") }
                 return openInEditor(path)
             }
             let queued = queue.add(NewFileOperation(path: path, registry: providers))
@@ -280,7 +280,7 @@ extension MainWindowController {
     /// row. Without a matching rule the global editor is used.
     func editCursorItem() {
         guard let item = activePane.cursorItem else { return announceImmediately("No items") }
-        if item.isDirectoryLike { return announce("\(item.name) is a folder") }
+        if item.isDirectoryLike { return announceImmediately("\(item.name) is a folder") }
         guard ensureReadable(activePane.model.directory) else { return }
         guard let apps = EditorRules.apps(for: item.name, in: settings.settings.editorRules) else {
             return edit(item.path, app: nil)
@@ -307,7 +307,7 @@ extension MainWindowController {
     /// Cmd+Shift+T: opens the terminal from Settings in the current pane's folder.
     func openTerminal() {
         guard let directory = providers.localPath(of: activePane.model.directory) else {
-            return announce("Only local folders and folders on mounted shares can be opened in a terminal")
+            return announceImmediately("Only local folders and folders on mounted shares can be opened in a terminal")
         }
         let s = settings.settings
         Task {
@@ -315,7 +315,7 @@ extension MainWindowController {
                 try await TerminalLauncher.open(URL(fileURLWithPath: directory.path, isDirectory: true),
                                                 terminalID: s.terminalID, command: s.terminalCommand)
             } catch {
-                announce("Could not open the terminal: \(error.localizedDescription)")
+                announceImmediately("Could not open the terminal: \(error.localizedDescription)")
             }
         }
     }
@@ -328,28 +328,28 @@ extension MainWindowController {
             let urls = items.compactMap { providers.localPath(of: $0.path) }
                 .map { URL(fileURLWithPath: $0.path) }
             guard urls.count == items.count else {
-                return announce("Only local items and items on mounted shares can be shown in Finder")
+                return announceImmediately("Only local items and items on mounted shares can be shown in Finder")
             }
             return NSWorkspace.shared.activateFileViewerSelecting(urls)
         }
         guard let directory = providers.localPath(of: activePane.model.directory) else {
-            return announce("Only local folders and folders on mounted shares can be opened in Finder")
+            return announceImmediately("Only local folders and folders on mounted shares can be opened in Finder")
         }
         if !NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: directory.path) {
-            announce("Could not open \(directory.path) in Finder")
+            announceImmediately("Could not open \(directory.path) in Finder")
         }
     }
 
     /// Opens a local file in `app` (a path to an .app bundle), or the editor chosen in Settings
     /// (or the system default app) when `app` is nil.
     func openInEditor(_ path: VFSPath, app: String? = nil) {
-        guard path.location == .local else { return announce("Only local files can be edited for now") }
+        guard path.location == .local else { return announceImmediately("Only local files can be edited for now") }
         let editor = app ?? settings.settings.editorAppPath
         Task {
             do {
                 try await EditorLauncher.open(URL(fileURLWithPath: path.path), editorAppPath: editor)
             } catch {
-                announce("Could not open the editor: \(error.localizedDescription)")
+                announceImmediately("Could not open the editor: \(error.localizedDescription)")
             }
         }
     }
@@ -397,7 +397,7 @@ extension MainWindowController {
             guard case .file = item.kind else { return false }
             return providers.containerOpener(forFile: item.path) != nil
         }
-        guard !archives.isEmpty else { return announce("No archives") }
+        guard !archives.isEmpty else { return announceImmediately("No archives") }
         queue.add(TestArchiveOperation(archives: archives.map(\.path), registry: providers))
         activePane.model.deselectAll()
     }

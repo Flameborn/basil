@@ -49,7 +49,7 @@ final class HelperAccess: AdministratorFiles, @unchecked Sendable {
         }
         guard await client.answers(within: Self.answerLimit) else {
             try Task.checkCancellation()
-            throw VFSError.failed("Basil's administrator helper did not start. It may be turned off under Allow in the Background in System Settings, General, Login Items and Extensions; otherwise remove it in Settings, Copying and try again")
+            throw VFSError.failed("Basil's administrator helper did not start. It may be turned off under Allow in the Background in System Settings, General, Login Items and Extensions; otherwise remove it in Settings, General and try again")
         }
         let provider = PrivilegedLocalProvider(transport: client)
         do {
@@ -116,7 +116,24 @@ enum HelperInstallation {
     /// The helper inside this copy of Basil.
     static var bundledTool: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/BasilHelper") }
 
+    /// UI tests: pretends to install and remove, so nothing in /Library changes.
+    private static let simulated = Mutex<State?>(nil)
+    static func simulate(_ state: State?) { simulated.withLock { $0 = state } }
+
+    /// Install Helper in First Setup and in Settings > General: the outcome in words.
+    static func installFromSetup() async -> (installed: Bool, message: String) {
+        do {
+            try await install()
+            return (true, "The helper was installed.")
+        } catch is PrivilegedAccessDeclined {
+            return (false, "The helper was not installed.")
+        } catch {
+            return (false, "The helper could not be installed: \(error.localizedDescription)")
+        }
+    }
+
     static func state() -> State {
+        if let simulated = simulated.withLock({ $0 }) { return simulated }
         guard let bundled = try? Data(contentsOf: bundledTool, options: .mappedIfSafe) else { return .missingFromApp }
         let fm = FileManager.default
         guard fm.fileExists(atPath: BasilHelper.installedToolPath) || fm.fileExists(atPath: BasilHelper.installedPlistPath) else {
@@ -143,6 +160,7 @@ enum HelperInstallation {
     /// Copies the helper and its job into /Library as root (one macOS password dialog) and
     /// loads the job. An older SMAppService registration is removed first.
     static func install() async throws {
+        if simulated.withLock({ $0 }) != nil { return simulate(.current) }
         await removeOldRegistration()
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("Basil helper \(UUID().uuidString)")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
@@ -163,6 +181,7 @@ enum HelperInstallation {
 
     /// Unloads the job and deletes both files (one macOS password dialog).
     static func remove() async throws {
+        if simulated.withLock({ $0 }) != nil { return simulate(.notInstalled) }
         await removeOldRegistration()
         let commands = [
             "/bin/launchctl bootout system/\(BasilHelper.label) 2>/dev/null; true",
@@ -208,7 +227,7 @@ enum HelperInstallation {
         "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    /// Settings > Copying.
+    /// Settings > General and First Setup.
     static var statusText: String {
         switch state() {
         case .current: "Installed"
@@ -217,6 +236,12 @@ enum HelperInstallation {
         case .missingFromApp: "Missing from Basil"
         }
     }
+}
+
+extension FirstSetupWindowController {
+    /// UI tests: the administrator helper counts as not installed, and installing it only
+    /// pretends to.
+    public static func simulateHelper() { HelperInstallation.simulate(.notInstalled) }
 }
 
 extension MainWindowController {
@@ -248,7 +273,7 @@ extension MainWindowController {
             To work with items you may not change as yourself, Basil uses a helper that runs as the system \
             administrator. It is installed in the Library folder of the startup disk and only accepts Basil. \
             macOS asks for an administrator password to install it, then once more for the operation. \
-            You can remove it in Settings, Copying.
+            You can remove it in Settings, General.
             """
             ask.addButton(withTitle: "Install Helper")
         }

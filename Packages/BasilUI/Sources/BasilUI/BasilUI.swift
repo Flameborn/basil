@@ -168,7 +168,7 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
         SettingsWindowController.runCommand = { [weak self] id in
             guard let self else { return }
             self.window?.makeKeyAndOrderFront(nil)
-            if !commands.perform(id, in: self) { announce("This entry cannot run now") }
+            if !commands.perform(id, in: self) { announceImmediately("This entry cannot run now") }
         }
         if let searchIndexes {
             // Automatic asks the index first; Spotlight is never picked by Automatic.
@@ -197,7 +197,7 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
                                    width: size.width, height: size.height), display: false)
         }
 
-        quickLook.announce = { [weak self] message in self?.announce(message) }
+        quickLook.announce = { [weak self] message in self?.announceImmediately(message) }
         quickLook.copies = copies
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
                                                queue: .main) { [weak self] _ in
@@ -333,7 +333,7 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
         }
     }
 
-    func showSettings(tab: SettingsTab = .views) {
+    func showSettings(tab: SettingsTab = .general) {
         SettingsWindowController.show(settings: settings, tab: tab)
     }
 
@@ -363,9 +363,11 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
         Announcement.post(message, interrupting: interrupting)
     }
 
-    /// For replies to a key that changed nothing ("No items", "Only one tab"): they cut off
-    /// whatever VoiceOver is saying, also its own reading of the row or the list after Tab
-    /// (`Announcement.postImmediately`). Not for messages followed by a cursor move or a reload.
+    /// For every reply to a key pressed in a pane ("Only one tab", "Alpha, 1,240 files", "Sorted by
+    /// name"): it cuts off whatever VoiceOver is saying, also its own reading of the row or the
+    /// list after Tab (`Announcement.postImmediately`). A reload that leaves the cursor on the
+    /// same item keeps the message. Not for messages followed by another folder or a cursor
+    /// move, whose row would cut them off, nor for results that arrive on their own.
     func announceImmediately(_ message: String) {
         Announcement.postImmediately(message)
     }

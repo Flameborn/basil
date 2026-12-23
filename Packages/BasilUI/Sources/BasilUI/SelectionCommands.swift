@@ -39,7 +39,7 @@ extension MainWindowController {
     /// Option+Num+ / Option+Num-: all files with the cursor file's extension.
     func selectSameExtension(_ select: Bool) {
         let pane = activePane
-        guard let item = pane.cursorItem, !item.isDirectoryLike else { return announce("No file") }
+        guard let item = pane.cursorItem, !item.isDirectoryLike else { return announceImmediately("No file") }
         let changed = pane.model.setSelection(select, extension: item.nameAndExtension.ext)
         announceSelection(in: pane, select: select, changed: changed)
     }
@@ -56,7 +56,7 @@ extension MainWindowController {
 
     func restoreSelection() {
         let pane = activePane
-        guard !pane.model.previousSelection.isEmpty else { return announce("No earlier selection") }
+        guard !pane.model.previousSelection.isEmpty else { return announceImmediately("No earlier selection") }
         pane.model.restoreSelection()
         announceSelection(in: pane, select: true, changed: 1)
     }
@@ -66,7 +66,7 @@ extension MainWindowController {
         let pane = activePane
         guard !pane.model.selected.isEmpty else { return announceImmediately("Nothing selected") }
         pane.model.saveSelection()
-        announce("Saved selection, \(itemCount(pane.model.selected.count))")
+        announceImmediately("Saved selection, \(itemCount(pane.model.selected.count))")
     }
 
     /// Mark > Save Selection to File...: the selected names, one per line, in a text file.
@@ -112,7 +112,7 @@ extension MainWindowController {
                     guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count <= 16 << 20 else { return nil }
                     return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252)
                 }.value
-                guard let text else { return self.announce("Could not read \(url.lastPathComponent)") }
+                guard let text else { return self.announceImmediately("Could not read \(url.lastPathComponent)") }
                 self.selectNamed(text.components(separatedBy: .newlines), in: pane)
             }
         }
@@ -125,7 +125,7 @@ extension MainWindowController {
         let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         let lines = !urls.isEmpty ? urls.map(\.path) : (board.string(forType: .string)?.components(separatedBy: .newlines) ?? [])
         guard lines.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else {
-            return announce("No names on the clipboard")
+            return announceImmediately("No names on the clipboard")
         }
         selectNamed(lines, in: activePane)
     }
@@ -141,14 +141,17 @@ extension MainWindowController {
         let pane = activePane
         if pane.model.onlySelected != nil {
             pane.model.setOnlySelected(false, cursor: pane.cursorPath)
-            return announce("Showing all items")
+            return announceImmediately("Showing all items")
         }
         guard !pane.model.selected.isEmpty else { return announceImmediately("Nothing selected") }
         let count = pane.model.selected.count
         let cursor = pane.cursorPath.flatMap { pane.model.selected.contains($0) ? $0 : nil }
             ?? pane.model.rows.first { pane.model.selected.contains($0.path) }?.path
+        let staysOnItem = cursor == pane.cursorPath
         pane.model.setOnlySelected(true, cursor: cursor)
-        announce("Showing only \(itemCount(count)) selected")
+        // When the cursor has to move to another item, that row is read afterwards.
+        let message = "Showing only \(itemCount(count)) selected"
+        if staysOnItem { announceImmediately(message) } else { announce(message) }
     }
 
     /// Same words as Space: "Selected, 3 items", "Deselected, 1 item", "Deselected".

@@ -383,7 +383,7 @@ extension MainWindowController {
     /// Net > Disconnect: closes the active pane's connection. Panes and tabs that show it go to
     /// the home folder.
     func disconnectActive() {
-        guard let connection = activeConnection else { return announce("This pane is not connected to a server") }
+        guard let connection = activeConnection else { return announceImmediately("This pane is not connected to a server") }
         disconnect(connection)
     }
 

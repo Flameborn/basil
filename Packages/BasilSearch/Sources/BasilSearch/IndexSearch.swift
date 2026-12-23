@@ -41,7 +41,7 @@ public struct IndexSearchEngine: SearchEngine {
 
     public func refusal(for query: SearchQuery, in folder: VFSPath, registry: ProviderRegistry) -> String? {
         guard folder.location == .local, let index = index(for: folder.path) else {
-            return "Basil's index does not cover this folder. Volumes can be added in Settings, Navigation"
+            return "Basil's index does not cover this folder. Volumes can be added in Settings, Search and Disk Usage"
         }
         if query.searchesText { return "Basil's index has names only. Choose Automatic or Live folder walk to search text" }
         if query.searchArchives { return "Basil's index does not look inside archives. Choose Automatic or Live folder walk" }

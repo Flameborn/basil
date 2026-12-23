@@ -65,7 +65,7 @@ extension MainWindowController {
         let finder = AppLeftoverFinder(roots: leftoverRoots)
         Task {
             let found = await Task.detached { finder.find(for: app) }.value
-            if found.isEmpty { return announce("No leftovers of \(app.displayName) found") }
+            if found.isEmpty { return announceImmediately("No leftovers of \(app.displayName) found") }
             await showLeftovers(found, of: app, toTrash: toTrash)
         }
     }

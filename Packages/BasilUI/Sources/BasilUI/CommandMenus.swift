@@ -73,9 +73,10 @@ enum BuiltinMenus {
 }
 
 /// Builds NSMenus from the command registry's `MenuLayout`. Every item runs its command through the
-/// registry and shows the command's current key. The keys are shown only: the menus never take a
-/// key themselves (`menuHasKeyEquivalent` says no), so keys keep going through the panes and the
-/// registry exactly as before, and F5 or Return typed in a dialog never fires a menu item.
+/// registry and shows the command's current key. AppKit would also run an item when its key is
+/// typed, whatever `menuHasKeyEquivalent` answers, so `CommandMenuBar` asks `takesKey` first: in
+/// the file lists keys go through the registry, and text being edited keeps its own keys
+/// (Option+Left and Option+Right move by word instead of running Back and Forward).
 @MainActor
 final class CommandMenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private let commands: CommandRegistry
@@ -87,6 +88,41 @@ final class CommandMenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
         self.commands = commands
         self.context = context
         self.perform = perform
+    }
+
+    /// Where the keyboard focus is, for `takesKey`.
+    enum KeyFocus { case fileList, mainWindowText, mainWindow, otherWindow }
+
+    static func keyFocus(mainWindow: NSWindow?) -> KeyFocus {
+        guard let key = NSApp.keyWindow, key === mainWindow else { return .otherWindow }
+        if key.firstResponder is PaneTableView { return .fileList }
+        return key.firstResponder is NSText ? .mainWindowText : .mainWindow
+    }
+
+    /// Whether a command menu item may run from its key.
+    /// - In a file list never: the list runs the registry's command itself.
+    /// - In other windows (Settings, dialogs, Find Files) only Cmd keys that neither move the
+    ///   caret nor delete, so F8 or Option+Left typed there never reaches the pane behind.
+    /// - In the main window's own fields (quick filter, command line) function keys too.
+    static func takesKey(_ chord: KeyChord, focus: KeyFocus) -> Bool {
+        let command = chord.modifiers.contains(.command)
+        switch (focus, chord.key) {
+        case (.fileList, _): return false
+        case (.mainWindow, _): return true
+        case (_, .character), (_, .numpad): return command
+        case (.mainWindowText, .function): return true
+        case (.otherWindow, .function): return command
+        default: return false
+        }
+    }
+
+    /// True when a typed key must not run its command menu item (`CommandMenuBar`). Items outside the
+    /// command menus (Edit > Copy) keep theirs.
+    func blocksKey(_ event: NSEvent, mainWindow: NSWindow?) -> Bool {
+        guard let chord = KeyChord(event: event), commands.commandID(for: chord) != nil,
+              !Self.takesKey(chord, focus: Self.keyFocus(mainWindow: mainWindow)) else { return false }
+        guard let key = chord.menuKeyEquivalent, let main = NSApp.mainMenu else { return true }
+        return itemWithKey(key, in: main) == nil
     }
 
     /// One top-level menu-bar item per menu in the layout.
@@ -179,6 +215,14 @@ final class CommandMenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
         if let menu = menu as? LayoutMenu { rebuild(menu) }
     }
 
+    /// Keeps AppKit from filling the closed menus on every typed key to look for it: Mark > Select
+    /// All would then take Cmd+A from Edit > Select All. (It does not keep items already in a
+    /// menu from running; `blocksKey` does.)
+    func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
+                              action: UnsafeMutablePointer<Selector?>) -> Bool {
+        false
+    }
+
     func menuDidClose(_ menu: NSMenu) {
         if menu.supermenu === NSApp.mainMenu { returnBorrowedKeys() }
     }
@@ -241,10 +285,15 @@ final class CommandMenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
         return false
     }
+}
 
-    func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
-                              action: UnsafeMutablePointer<Selector?>) -> Bool {
-        false
+/// The menu bar. Keys that belong to the focused list or text field pass it by.
+public final class CommandMenuBar: NSMenu {
+    var blocksKey: ((NSEvent) -> Bool)?
+
+    public override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if blocksKey?(event) == true { return false }
+        return super.performKeyEquivalent(with: event)
     }
 }
 
@@ -320,6 +369,9 @@ extension MainWindowController {
             return self
         }, perform: { [weak self] id in self?.performFromMenu(id) })
         menuBuilder = builder
+        (mainMenu as? CommandMenuBar)?.blocksKey = { [weak self, weak builder] event in
+            builder?.blocksKey(event, mainWindow: self?.window) ?? false
+        }
         var installed: [NSMenuItem] = []
         func install() {
             installed.forEach(mainMenu.removeItem)

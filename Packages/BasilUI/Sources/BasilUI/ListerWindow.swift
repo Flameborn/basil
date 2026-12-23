@@ -9,10 +9,10 @@ extension MainWindowController {
     /// Total Commander's Lister. F3 keeps Basil's viewer and Quick Look.
     func viewAsTextOrHex() {
         guard let item = activePane.cursorItem else { return announceImmediately("No items") }
-        if item.isDirectoryLike { return announce("\(item.name) is a folder") }
+        if item.isDirectoryLike { return announceImmediately("\(item.name) is a folder") }
         guard ensureReadable(activePane.model.directory) else { return }
         guard let provider = try? providers.writableProvider(for: item.path.location) else {
-            return announce("\(item.name) cannot be read here")
+            return announceImmediately("\(item.name) cannot be read here")
         }
         let pane = activePane
         let controller = ListerWindowController(item: item, provider: provider, settings: settings,

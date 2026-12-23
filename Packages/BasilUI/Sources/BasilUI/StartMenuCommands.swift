@@ -52,7 +52,7 @@ extension MainWindowController {
     private static var startDepth = 0
 
     func runStartEntry(_ entry: StartMenuEntry) {
-        guard Self.startDepth < 8 else { return announce("\(Self.startTitle(entry)) runs itself in a loop") }
+        guard Self.startDepth < 8 else { return announceImmediately("\(Self.startTitle(entry)) runs itself in a loop") }
         Task { await runStartEntryNow(entry) }
     }
 
@@ -78,7 +78,7 @@ extension MainWindowController {
                 return try StartMenuPlaceholders.expand(text, values: values, forShell: shell, answers: answers,
                                                         listFile: Self.writeListFile)
             } catch {
-                announce("Could not write the list file: \(error.localizedDescription)")
+                announceImmediately("Could not write the list file: \(error.localizedDescription)")
                 return nil
             }
         }
@@ -91,7 +91,7 @@ extension MainWindowController {
                                                  confirm: "Run", fieldLabel: "Command") else { return }
                 command = edited
             }
-            guard !command.trimmingCharacters(in: .whitespaces).isEmpty else { return announce("\(title) has no command") }
+            guard !command.trimmingCharacters(in: .whitespaces).isEmpty else { return announceImmediately("\(title) has no command") }
             guard let folder = expand(entry.startFolder, shell: false) else { return }
             runStartShell(command, title: title, startFolder: folder, output: entry.output)
         case .open:
@@ -116,10 +116,10 @@ extension MainWindowController {
             await goForStartEntry(text, title: title, pane: entry.pane)
         case .basilCommand:
             let id = CommandID(rawValue: entry.command.trimmingCharacters(in: .whitespaces))
-            guard commands.command(id) != nil else { return announce("\(title): the command \(id.rawValue) does not exist") }
+            guard commands.command(id) != nil else { return announceImmediately("\(title): the command \(id.rawValue) does not exist") }
             Self.startDepth += 1
             defer { Self.startDepth -= 1 }
-            if !commands.perform(id, in: self) { announce("\(title) cannot run now") }
+            if !commands.perform(id, in: self) { announceImmediately("\(title) cannot run now") }
         }
     }
 
@@ -164,11 +164,11 @@ extension MainWindowController {
         let trimmed = startFolder.trimmingCharacters(in: .whitespaces)
         let base = trimmed.isEmpty ? directory : resolve(trimmed, relativeTo: directory)
         guard let base, let local = providers.localPath(of: base) else {
-            return announce("Shell commands run only in folders on this Mac or on mounted shares")
+            return announceImmediately("Shell commands run only in folders on this Mac or on mounted shares")
         }
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: local.path, isDirectory: &isFolder), isFolder.boolValue else {
-            return announce("\(title): the start folder \(local.path) does not exist")
+            return announceImmediately("\(title): the start folder \(local.path) does not exist")
         }
         let folderURL = URL(fileURLWithPath: local.path, isDirectory: true)
         let shell = settings.settings.commandLineShell
@@ -193,7 +193,7 @@ extension MainWindowController {
                 do {
                     try await openInTerminal(command, folder: folderURL, shell: shell)
                 } catch {
-                    announce("Could not open the terminal: \(error.localizedDescription)")
+                    announceImmediately("Could not open the terminal: \(error.localizedDescription)")
                 }
             }
         }
@@ -239,27 +239,27 @@ extension MainWindowController {
             guard !items.isEmpty else { return announceImmediately("No items") }
             let local = items.compactMap { providers.localPath(of: $0.path) }
             guard local.count == items.count else {
-                return announce("Only items on this Mac or on mounted shares can be opened with an app")
+                return announceImmediately("Only items on this Mac or on mounted shares can be opened with an app")
             }
             urls = local.map { URL(fileURLWithPath: $0.path) }
         case .folder:
             guard let local = providers.localPath(of: activePane.model.directory) else {
-                return announce("Only folders on this Mac or on mounted shares can be opened with an app")
+                return announceImmediately("Only folders on this Mac or on mounted shares can be opened with an app")
             }
             urls = [URL(fileURLWithPath: local.path, isDirectory: true)]
         case .nothing:
             break
         case .text:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return announce("\(title) has nothing to open") }
+            guard !trimmed.isEmpty else { return announceImmediately("\(title) has nothing to open") }
             if let url = URL(string: trimmed), let scheme = url.scheme, scheme.count > 1, !trimmed.hasPrefix("/") {
                 urls = [url]
             } else if let path = resolve(trimmed, relativeTo: activePane.model.directory),
                       let local = providers.localPath(of: path) {
-                guard FileManager.default.fileExists(atPath: local.path) else { return announce("Not found: \(local.path)") }
+                guard FileManager.default.fileExists(atPath: local.path) else { return announceImmediately("Not found: \(local.path)") }
                 urls = [URL(fileURLWithPath: local.path)]
             } else {
-                return announce("\(title): \(trimmed) is not on this Mac")
+                return announceImmediately("\(title): \(trimmed) is not on this Mac")
             }
         }
         let appPath = (entry.app.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath
@@ -267,11 +267,11 @@ extension MainWindowController {
         configuration.activates = true
         do {
             if appPath.isEmpty {
-                guard !urls.isEmpty else { return announce("\(title) has no app and nothing to open") }
+                guard !urls.isEmpty else { return announceImmediately("\(title) has no app and nothing to open") }
                 for url in urls { _ = try await NSWorkspace.shared.open(url, configuration: configuration) }
             } else {
                 let app = URL(fileURLWithPath: appPath)
-                guard FileManager.default.fileExists(atPath: app.path) else { return announce("\(title): \(appPath) does not exist") }
+                guard FileManager.default.fileExists(atPath: app.path) else { return announceImmediately("\(title): \(appPath) does not exist") }
                 if urls.isEmpty {
                     _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
                 } else {
@@ -279,16 +279,16 @@ extension MainWindowController {
                 }
             }
         } catch {
-            announce("\(title): \(error.localizedDescription)")
+            announceImmediately("\(title): \(error.localizedDescription)")
         }
     }
 
     private func goForStartEntry(_ text: String, title: String, pane choice: StartMenuEntry.PaneChoice) async {
         let source = activePane
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return announce("\(title) has no folder") }
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return announceImmediately("\(title) has no folder") }
         guard let target = await resolveTarget(text, relativeTo: source.model.directory) else { return }
         guard let item = try? await providers.provider(for: target.location).item(at: target) else {
-            return announce("Not found: \(target.description)")
+            return announceImmediately("Not found: \(target.description)")
         }
         let folder = item.isDirectoryLike ? target : (target.parent ?? target)
         let cursor = item.isDirectoryLike ? nil : target
@@ -299,7 +299,7 @@ extension MainWindowController {
             source.newTab(at: folder, cursor: cursor)
         case .other:
             otherPane.navigate(to: folder, cursor: cursor)
-            announce("\(Listings.info(folder.location)?.title ?? folder.displayName), other pane")
+            announceImmediately("\(Listings.info(folder.location)?.title ?? folder.displayName), other pane")
         }
     }
 
@@ -326,7 +326,7 @@ extension MainWindowController {
         guard let target else { return announceImmediately("No path on the clipboard") }
         Task {
             guard let item = try? await providers.provider(for: target.location).item(at: target) else {
-                return announce("Not found: \(target.location == .local ? target.path : target.displayDescription)")
+                return announceImmediately("Not found: \(target.location == .local ? target.path : target.displayDescription)")
             }
             if item.isDirectoryLike {
                 pane.navigate(to: target)

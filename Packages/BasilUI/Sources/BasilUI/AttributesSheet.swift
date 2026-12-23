@@ -315,7 +315,7 @@ extension MainWindowController {
         let local = items.allSatisfy { providers.localPath(of: $0.path) != nil }
         let showPermissions = local || capabilities.contains(.setPermissions)
         let showDates = local || capabilities.contains(.setDates)
-        guard showPermissions || showDates else { return announce("Attributes cannot be changed here") }
+        guard showPermissions || showDates else { return announceImmediately("Attributes cannot be changed here") }
         Task {
             var current: [CurrentAttributes] = []
             for item in items {

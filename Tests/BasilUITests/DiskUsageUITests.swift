@@ -68,8 +68,8 @@ extension PaneUITests {
         window.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(waitFor { !window.exists })
 
-        // Settings, General: the saved scan is counted and Delete All Saved Scans removes it after asking.
-        let settings = openSettingsSection("General")
+        // Settings, Search and Disk Usage: the saved scan is counted and Delete All Saved Scans removes it after asking.
+        let settings = openSettingsSection("Search and Disk Usage")
         let scans = settings.staticTexts["settings.savedScans"]
         func scansText() -> String { scans.value as? String ?? "" }
         XCTAssertTrue(waitFor { scansText().contains("saved scan,") || scansText().contains("saved scans,") }, scansText())

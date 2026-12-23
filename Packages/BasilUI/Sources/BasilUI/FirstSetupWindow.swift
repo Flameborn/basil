@@ -1,14 +1,16 @@
 import AppKit
 import BasilIntegrations
 
-/// Shown at launch while Basil lacks Full Disk Access: what it is for, how to grant it, the
-/// current status, and Quit / Open System Settings / Continue. Continue stays disabled until
-/// the status says granted; the window cannot be closed any other way than Quit or Continue.
+/// First Setup, shown at launch while Basil lacks Full Disk Access. Full Disk Access (needed): what
+/// it is for, how to grant it, its status and Open System Settings. Administrator helper
+/// (optional): what it is for, its status and Install Helper; without it here, Basil offers it
+/// when an operation first needs it, and in Settings > General. Continue stays disabled until
+/// Full Disk Access is granted; the window cannot be closed any other way than Quit or Continue.
 /// The status is checked every second and whenever Basil comes to the front, so Continue is
 /// enabled (and that is spoken) the moment access is granted in System Settings.
 @MainActor
-public final class FullDiskAccessWindowController: NSWindowController {
-    private static var shared: FullDiskAccessWindowController?
+public final class FirstSetupWindowController: NSWindowController {
+    private static var shared: FirstSetupWindowController?
 
     /// Shows the window when `check` does not allow continuing and calls `onContinue` once the
     /// user chooses Continue; calls it at once when access is already there.
@@ -18,7 +20,7 @@ public final class FullDiskAccessWindowController: NSWindowController {
             onContinue()
             return
         }
-        let controller = FullDiskAccessWindowController(check: check, onContinue: onContinue)
+        let controller = FirstSetupWindowController(check: check, onContinue: onContinue)
         shared = controller
         controller.showWindow(nil)
         controller.window?.makeKeyAndOrderFront(nil)
@@ -26,16 +28,16 @@ public final class FullDiskAccessWindowController: NSWindowController {
     }
 
     private init(check: @escaping @MainActor () -> FullDiskAccess.Status, onContinue: @escaping @MainActor () -> Void) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 420),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
                               styleMask: [.titled], backing: .buffered, defer: false)
-        window.title = "Full Disk Access"
+        window.title = "First Setup"
         window.isReleasedWhenClosed = false
         super.init(window: window)
-        let content = FullDiskAccessViewController(check: check) { [weak self] in
+        let content = FirstSetupViewController(check: check) { [weak self] in
             // The main window first: closing the last window would quit Basil.
             onContinue()
             self?.window?.close()
-            FullDiskAccessWindowController.shared = nil
+            FirstSetupWindowController.shared = nil
         }
         window.contentViewController = content
         window.initialFirstResponder = content.initialFocus
@@ -47,12 +49,16 @@ public final class FullDiskAccessWindowController: NSWindowController {
 }
 
 @MainActor
-final class FullDiskAccessViewController: NSViewController {
+final class FirstSetupViewController: NSViewController {
     private let check: @MainActor () -> FullDiskAccess.Status
     private let onContinue: @MainActor () -> Void
     private let statusLabel = NSTextField(labelWithString: "")
     private let continueButton = NSButton(title: "Continue", target: nil, action: nil)
     private let settingsButton = NSButton(title: "Open System Settings", target: nil, action: nil)
+    private let helperLabel = NSTextField(wrappingLabelWithString: "")
+    private let helperButton = NSButton(title: "Install Helper", target: nil, action: nil)
+    /// Installing waits for macOS's password dialog.
+    private var isInstalling = false
     private var timer: Timer?
     private var status: FullDiskAccess.Status?
     private var activeObserver: (any NSObjectProtocol)?
@@ -78,8 +84,9 @@ final class FullDiskAccessViewController: NSViewController {
         NSLayoutConstraint.activate([icon.widthAnchor.constraint(equalToConstant: 64),
                                      icon.heightAnchor.constraint(equalToConstant: 64)])
 
-        let heading = Self.label("Basil needs Full Disk Access to continue", font: .systemFont(ofSize: 17, weight: .semibold))
+        let heading = Self.label("Set up Basil", font: .systemFont(ofSize: 17, weight: .semibold))
         heading.setAccessibilityRole(.staticText)
+        let accessHeading = Self.label("Full Disk Access (needed to continue)", font: .systemFont(ofSize: 14, weight: .semibold))
         let why = Self.label("A file manager has to see and change files in every folder, including the ones macOS protects: "
             + "Mail, Messages, Safari, Time Machine backups and other apps' data. Without Full Disk Access those "
             + "folders look empty or cannot be opened, and copies from them fail.",
@@ -93,6 +100,19 @@ final class FullDiskAccessViewController: NSViewController {
         statusLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         statusLabel.setAccessibilityIdentifier("fullDiskAccess.status")
 
+        let helperHeading = Self.label("Administrator helper (optional)", font: .systemFont(ofSize: 14, weight: .semibold))
+        let helperWhy = Self.label("Copying, moving, deleting and measuring items that belong to the system needs a helper that "
+            + "runs as the system administrator and only accepts Basil. Install it now with an administrator password, or "
+            + "later: Basil offers it when an operation needs it, and in Settings, General, where it can also be removed.",
+            font: .systemFont(ofSize: NSFont.systemFontSize))
+        helperLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        helperLabel.textColor = Theme.text
+        helperLabel.isSelectable = false
+        helperLabel.setAccessibilityIdentifier("firstSetup.helperStatus")
+        helperButton.bezelStyle = .push
+        helperButton.target = self
+        helperButton.action = #selector(installHelper)
+
         let quit = NSButton(title: "Quit Basil", target: NSApp, action: #selector(NSApplication.terminate(_:)))
         quit.bezelStyle = .push
         settingsButton.bezelStyle = .push
@@ -105,21 +125,23 @@ final class FullDiskAccessViewController: NSViewController {
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let buttons = NSStackView(views: [quit, spacer, settingsButton, continueButton])
+        let buttons = NSStackView(views: [quit, spacer, continueButton])
         buttons.spacing = 10
 
         let top = NSStackView(views: [icon, heading])
         top.spacing = 14
         top.alignment = .centerY
 
-        let stack = NSStackView(views: [top, why, steps, statusLabel, buttons])
+        let stack = NSStackView(views: [top, accessHeading, why, steps, statusLabel, settingsButton,
+                                        helperHeading, helperWhy, helperLabel, helperButton, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 14
-        stack.setCustomSpacing(20, after: statusLabel)
+        stack.spacing = 12
+        stack.setCustomSpacing(24, after: settingsButton)
+        stack.setCustomSpacing(24, after: helperButton)
         stack.edgeInsets = NSEdgeInsets(top: 22, left: 24, bottom: 20, right: 24)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        for text in [why, steps] { text.preferredMaxLayoutWidth = 472 }
+        for text in [why, steps, helperWhy, helperLabel] { text.preferredMaxLayoutWidth = 472 }
 
         let root = ThemedBox()
         root.fillColor = Theme.paneBackground
@@ -133,6 +155,7 @@ final class FullDiskAccessViewController: NSViewController {
             buttons.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -48),
         ])
         view = root
+        showHelper()
         refresh()
     }
 
@@ -174,15 +197,46 @@ final class FullDiskAccessViewController: NSViewController {
             statusLabel.stringValue = "Status: could not be checked"
             statusLabel.textColor = Theme.text
         }
-        continueButton.isEnabled = new.allowsContinuing
-        continueButton.keyEquivalent = new.allowsContinuing ? "\r" : ""
+        updateContinue()
         guard !first else { return }
         if new.allowsContinuing {
             announce(new == .granted ? "Full Disk Access granted. Continue is available." : statusLabel.stringValue)
             // Back in Basil, Return continues.
-            view.window?.makeFirstResponder(continueButton)
+            if !isInstalling { view.window?.makeFirstResponder(continueButton) }
         } else {
             announce("Full Disk Access is not granted")
+        }
+    }
+
+    private func updateContinue() {
+        let ready = status?.allowsContinuing == true && !isInstalling
+        continueButton.isEnabled = ready
+        continueButton.keyEquivalent = ready ? "\r" : ""
+    }
+
+    // MARK: Administrator helper
+
+    /// The helper's status and whether its button has something to do; `message` replaces the status.
+    private func showHelper(_ message: String? = nil) {
+        let state = HelperInstallation.state()
+        helperLabel.stringValue = message ?? "Status: \(HelperInstallation.statusText.lowercased())"
+        helperButton.title = state == .outdated ? "Update Helper" : "Install Helper"
+        helperButton.isEnabled = !isInstalling && (state == .notInstalled || state == .outdated)
+    }
+
+    @objc private func installHelper() {
+        guard !isInstalling else { return }
+        isInstalling = true
+        showHelper("Status: waiting for the administrator password")
+        updateContinue()
+        Task { @MainActor in
+            let result = await HelperInstallation.installFromSetup()
+            isInstalling = false
+            showHelper(result.installed ? nil : result.message)
+            updateContinue()
+            // The button that had the keyboard is disabled now.
+            if result.installed { view.window?.makeFirstResponder(continueButton.isEnabled ? continueButton : settingsButton) }
+            announce(result.message)
         }
     }
 

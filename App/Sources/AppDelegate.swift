@@ -25,12 +25,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DebugMenu.install(queue: queue)
         #endif
         // A file manager needs to read every folder: until macOS grants Full Disk Access, only the
-        // permission window shows (Quit, Open System Settings, Continue once granted).
+        // First Setup window shows (Full Disk Access, the optional administrator helper).
         var check: @MainActor () -> FullDiskAccess.Status = { FullDiskAccess.status() }
         #if DEBUG
         // UI tests (whose runner may lack the grant) skip the check, unless BASIL_UITEST_FDA=1:
         // then access counts as granted three seconds after the window opened.
         if UITestFixture.isActive {
+            FirstSetupWindowController.simulateHelper()
             if ProcessInfo.processInfo.environment["BASIL_UITEST_FDA"] == "1" {
                 var opened: Date?
                 check = {
@@ -43,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         #endif
-        FullDiskAccessWindowController.runIfNeeded(check: check) { [weak self] in self?.start() }
+        FirstSetupWindowController.runIfNeeded(check: check) { [weak self] in self?.start() }
     }
 
     private func start() {
@@ -292,7 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 enum MainMenu {
     static func build(settingsTarget: AnyObject) -> NSMenu {
-        let main = NSMenu()
+        let main = CommandMenuBar()
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu(title: "Basil")

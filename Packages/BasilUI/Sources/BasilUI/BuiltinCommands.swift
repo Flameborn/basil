@@ -35,16 +35,16 @@ enum BuiltinCommands {
             C(id: "pane.parent", title: "Parent Folder", defaultKeys: [K(.backspace), K(.up, .command)]) { _ in pane()?.goToParent() },
             // TC's Ctrl+Backslash (root of the drive), here for any place: volume, server, archive.
             C(id: "go.root", title: "Go to Root", defaultKeys: [K(.character("\\"), .command)]) { _ in pane()?.goToRoot() },
-            C(id: "pane.reload", title: "Reread", defaultKeys: [K(.function(2))]) { ctx in
+            C(id: "pane.reload", title: "Reread", defaultKeys: [K(.function(2))]) { _ in
                 guard let p = pane() else { return }
                 p.model.refresh()
-                ctx.announce("Reread")
+                w?.announceImmediately("Reread")
             },
             C(id: "pane.toggleHidden", title: "Show Hidden Files", defaultKeys: [K(.character("."), [.command, .shift])],
-              isChecked: { _ in pane()?.model.showHidden ?? false }) { ctx in
+              isChecked: { _ in pane()?.model.showHidden ?? false }) { _ in
                 guard let p = pane() else { return }
                 p.setShowHidden(!p.model.showHidden)
-                ctx.announce(p.model.showHidden ? "Showing hidden files" : "Hiding hidden files")
+                w?.announceImmediately(p.effectiveShowHidden ? "Showing hidden files" : "Hiding hidden files")
             },
             C(id: "pane.focusPath", title: "Go to Path Bar", defaultKeys: [K(.character("l"), .command)]) { _ in
                 pane()?.focusPathBar()
@@ -295,9 +295,9 @@ enum BuiltinCommands {
         commands += [
             C(id: "tab.new", title: "New Tab", defaultKeys: [K(.character("t"), .command)]) { _ in pane()?.newTab() },
             C(id: "tab.duplicate", title: "Duplicate Tab") { _ in pane()?.newTab(duplicate: true) },
-            C(id: "tab.openCursorFolder", title: "Open Folder in New Tab", defaultKeys: [K(.up, [.command, .option])]) { ctx in
+            C(id: "tab.openCursorFolder", title: "Open Folder in New Tab", defaultKeys: [K(.up, [.command, .option])]) { _ in
                 guard let p = pane(), let item = p.cursorItem else { return }
-                guard item.isDirectoryLike else { return ctx.announce("Not a folder") }
+                guard item.isDirectoryLike else { return w?.announceImmediately("Not a folder") ?? () }
                 p.newTab(at: item.path)
             },
             C(id: "tab.close", title: "Close Tab", defaultKeys: [K(.character("w"), .command)]) { _ in

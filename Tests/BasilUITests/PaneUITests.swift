@@ -406,14 +406,14 @@ final class PaneUITests: XCTestCase {
                       "\(cellLabels(leftTable.tableRows.element(boundBy: 0)))")
     }
 
-    /// With "Space calculates folder sizes" on (Settings, Navigation), Space on a folder also
+    /// With "Space calculates folder sizes" on (Settings, Navigation and Selection), Space on a folder also
     /// calculates its size.
     func testSpaceCalculatesFolderSize() throws {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
         leftTable.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Basil Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 3))
-        let tab = settingsSection("Navigation", in: settings)
+        let tab = settingsSection("Navigation and Selection", in: settings)
         XCTAssertTrue(tab.waitForExistence(timeout: 2), settings.debugDescription)
         tab.click()
         let toggle = settings.descendants(matching: .any)
@@ -1114,9 +1114,7 @@ final class PaneUITests: XCTestCase {
 
     func testColumnsAreConfigurableInSettings() throws {
         XCTAssertTrue(waitFor { self.leftTable.tableColumns.count == 4 })
-        leftTable.typeKey(",", modifierFlags: .command)
-        let settings = app.windows["Basil Settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 3))
+        let settings = openSettingsSection("Views and Columns")
         let created = settings.checkBoxes["Date created"]
         XCTAssertTrue(created.waitForExistence(timeout: 2), settings.debugDescription)
         created.click()
@@ -1247,12 +1245,12 @@ final class PaneUITests: XCTestCase {
         XCTAssertFalse(app.sheets.firstMatch.exists)
     }
 
-    func testCopySettingsTab() throws {
+    func testFileOperationsSettings() throws {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
         leftTable.typeKey(",", modifierFlags: .command)
         let settings = app.windows["Basil Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 3))
-        let tab = settingsSection("Copying", in: settings)
+        let tab = settingsSection("File Operations", in: settings)
         XCTAssertTrue(tab.waitForExistence(timeout: 2), settings.debugDescription)
         tab.click()
         let verify = settings.descendants(matching: .any)
@@ -1264,10 +1262,6 @@ final class PaneUITests: XCTestCase {
         let secure = settings.descendants(matching: .any)
             .matching(NSPredicate(format: "label == 'Secure copy and move'")).firstMatch
         XCTAssertEqual(secure.value as? Int, 0, "secure mode is off by default")
-        let helper = settings.staticTexts["settings.helperStatus"]
-        XCTAssertTrue(helper.exists, settings.debugDescription)
-        XCTAssertTrue(((helper.value as? String) ?? helper.label).hasPrefix("Administrator helper: "))
-        XCTAssertTrue(settings.buttons["Open Login Items Settings"].exists, settings.debugDescription)
         try audit(app) { issue in
             if issue.auditType == .action, let element = issue.element, !element.isEnabled { return true }
             if self.isCoveredElsewhere(issue, by: settings) { return true }

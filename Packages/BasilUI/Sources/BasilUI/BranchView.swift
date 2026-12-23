@@ -16,7 +16,7 @@ extension MainWindowController {
     func toggleBranchView() {
         let pane = activePane
         if let info = Listings.info(pane.model.directory.location) {
-            guard info.title == Self.branchViewTitle else { return announce("Not in search results") }
+            guard info.title == Self.branchViewTitle else { return announceImmediately("Not in search results") }
             return pane.navigate(to: info.origin)
         }
         let folder = pane.model.directory
@@ -24,7 +24,7 @@ extension MainWindowController {
         let registry = providers
         let slow = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
-            if !Task.isCancelled { self?.announce("Building branch view") }
+            if !Task.isCancelled { self?.announceImmediately("Building branch view") }
         }
         Task { [weak self] in
             var items: [FileItem] = []
@@ -34,7 +34,7 @@ extension MainWindowController {
                 }
             } catch {
                 slow.cancel()
-                self?.announce("Branch view failed: \(error.localizedDescription)")
+                self?.announceImmediately("Branch view failed: \(error.localizedDescription)")
                 return
             }
             slow.cancel()

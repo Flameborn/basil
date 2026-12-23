@@ -318,6 +318,10 @@ final class PaneTableView: NSTableView {
     private func postCursorFocus(force: Bool = false) {
         guard window?.firstResponder === self, selectedRow >= 0, selectedRow < numberOfRows else { return }
         if focusHolds > 0 { swallowedFocusPost = true; return }
+        // A reload (sorting, a refresh) that leaves the cursor on the same item does not cut off
+        // the message being read.
+        if !force, spokenMessage != nil, let spokenMessageItem,
+           keyDelegate?.paneTable(self, identityOfRow: selectedRow) == spokenMessageItem { return }
         rowHasFocus = true
         let element = rowElement(selectedRow)
         guard force || element !== lastFocusPosted else { return }
@@ -329,6 +333,8 @@ final class PaneTableView: NSTableView {
     /// The message VoiceOver has focus on (`Announcement.postImmediately`), until the cursor row
     /// gets focus again.
     private var spokenMessage: SpokenMessageElement?
+    /// The item the cursor was on when the message was spoken.
+    private var spokenMessageItem: AnyHashable?
 
     func refreshVisibleRows() {
         let range = rows(in: visibleRect)
@@ -580,6 +586,8 @@ extension PaneTableView: ImmediateSpeechHost {
         guard window?.firstResponder === self else { return false }
         let element = SpokenMessageElement(message, parent: self)
         spokenMessage = element
+        spokenMessageItem = selectedRow >= 0 && selectedRow < numberOfRows
+            ? keyDelegate?.paneTable(self, identityOfRow: selectedRow) : nil
         NSAccessibility.post(element: element, notification: .focusedUIElementChanged)
         return true
     }

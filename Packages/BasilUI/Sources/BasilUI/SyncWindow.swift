@@ -646,7 +646,7 @@ extension MainWindowController {
     /// pane lacks or has older (by date, with Synchronize Directories' tolerance), and says how
     /// many. Nothing is read; subfolders are not entered.
     func compareDirectories() {
-        guard left.model.directory != right.model.directory else { return announce("Both panes show the same folder") }
+        guard left.model.directory != right.model.directory else { return announceImmediately("Both panes show the same folder") }
         let options = defaults.data(forKey: SyncWindowController.optionsKey)
             .flatMap { try? JSONDecoder().decode(SyncOptions.self, from: $0) } ?? SyncOptions()
         let result = CompareDirectories.compare(left: left.model.rows, right: right.model.rows, options: options)

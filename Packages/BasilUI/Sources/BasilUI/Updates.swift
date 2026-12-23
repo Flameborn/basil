@@ -55,14 +55,14 @@ final class UpdateCoordinator {
 
     private func check(interactive: Bool) async {
         guard !busy, let window else {
-            if interactive { window?.announce("Already checking for updates") }
+            if interactive { window?.announceImmediately("Already checking for updates") }
             return
         }
         busy = true
         defer { busy = false }
         lastCheck = Date()
         guard let current = AppVersion.running else { return }
-        if interactive { window.announce("Checking for updates") }
+        if interactive { window.announceImmediately("Checking for updates") }
         let update: AvailableUpdate?
         do {
             update = try await source()

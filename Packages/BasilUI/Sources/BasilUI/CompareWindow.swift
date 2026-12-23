@@ -40,7 +40,7 @@ extension MainWindowController {
             return synchronizeDirectories(left: folders.left, right: folders.right, compareNow: true)
         }
         guard let pair = comparePair else {
-            announce("Select two files or two folders, or put the cursor on one in each pane")
+            announceImmediately("Select two files or two folders, or put the cursor on one in each pane")
             return
         }
         let controller = CompareWindowController(left: pair.left, right: pair.right, registry: providers, settings: settings,

@@ -33,7 +33,7 @@ CODE_SIGN_IDENTITY = Apple Development
 DEVELOPMENT_TEAM = YOURTEAMID
 ```
 
-After the first launch, grant Basil Full Disk Access in System Settings > Privacy and Security.
+On the first launch the First Setup window asks for Full Disk Access (System Settings > Privacy and Security) and offers to install the optional administrator helper.
 
 ### Dropbox app key (optional)
 

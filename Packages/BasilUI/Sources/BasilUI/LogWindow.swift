@@ -416,7 +416,7 @@ extension MainWindowController {
     /// The cursor item's path inside the repository holding it, when it is a file.
     func cursorFileInRepository() async -> (root: String, path: String)? {
         guard let item = activePane.cursorItem, !item.isDirectoryLike else {
-            announce("Put the cursor on a file")
+            announceImmediately("Put the cursor on a file")
             return nil
         }
         guard let root = await activeRepositoryRoot(), let local = providers.localPath(of: item.path),

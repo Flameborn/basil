@@ -33,8 +33,9 @@ public enum Announcement {
     /// Feedback that must cut off whatever VoiceOver is saying, also its reading of a row
     /// (Space: "Selected, 2 items"). With VoiceOver running and a host as the key window's first
     /// responder, the host speaks it through a focus change; otherwise it is a high-priority
-    /// announcement. Not for messages followed by a cursor move or a reload of the rows: the row
-    /// that then gets focus cuts the message off.
+    /// announcement. A reload that leaves the cursor on the same item keeps the message; not for
+    /// messages followed by a cursor move or another folder: the row that then gets focus cuts
+    /// the message off.
     public static func postImmediately(_ message: String) {
         guard !message.isEmpty else { return }
         if NSWorkspace.shared.isVoiceOverEnabled,

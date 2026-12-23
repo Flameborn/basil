@@ -23,13 +23,13 @@ extension MainWindowController {
                 link = link.appending(item.name)
             }
             guard let parent = link.parent, ensureWritable(parent, archives: false) else { return }
-            if answer.hard, item.isDirectoryLike { return announce("Folders cannot have hard links") }
+            if answer.hard, item.isDirectoryLike { return announceImmediately("Folders cannot have hard links") }
             var target = item.path
             var made = link
             if link.location != target.location {
                 // A mounted share and a local folder: both are files on this Mac.
                 guard let localLink = providers.localPath(of: link), let localTarget = providers.localPath(of: target) else {
-                    return announce("A link must be in the same place as \(item.name)")
+                    return announceImmediately("A link must be in the same place as \(item.name)")
                 }
                 made = localLink
                 target = localTarget

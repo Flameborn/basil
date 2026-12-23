@@ -1,9 +1,9 @@
 import XCTest
 
-/// The Full Disk Access window at launch. BASIL_UITEST_FDA=1 makes access count as granted three
-/// seconds after the window opened.
+/// The First Setup window at launch. BASIL_UITEST_FDA=1 makes access count as granted three seconds
+/// after the window opened; the administrator helper is only pretended to be installed.
 @MainActor
-final class FullDiskAccessUITests: XCTestCase {
+final class FirstSetupUITests: XCTestCase {
     var app: XCUIApplication!
 
     override func setUp() async throws {
@@ -28,7 +28,7 @@ final class FullDiskAccessUITests: XCTestCase {
     }
 
     func testContinueOnlyOnceAccessIsGranted() throws {
-        let window = app.windows["Full Disk Access"]
+        let window = app.windows["First Setup"]
         XCTAssertTrue(window.waitForExistence(timeout: 5))
         let status = window.staticTexts["fullDiskAccess.status"]
         let continueButton = window.buttons["Continue"]
@@ -42,9 +42,18 @@ final class FullDiskAccessUITests: XCTestCase {
         XCTAssertTrue(continueButton.isEnabled)
         try audit(app) { issue in
             // Disabled controls are a documented exception; nothing is disabled any more here.
-            print("AUDIT full disk access: \(issue.auditType) \(issue.compactDescription) element=\(issue.element?.debugDescription.prefix(300) ?? "nil")")
+            print("AUDIT first setup: \(issue.auditType) \(issue.compactDescription) element=\(issue.element?.debugDescription.prefix(300) ?? "nil")")
             return false
         }
+        // The administrator helper is optional: Continue works without it, and Install Helper installs it.
+        let helper = window.staticTexts["firstSetup.helperStatus"]
+        XCTAssertEqual(helper.value as? String, "Status: not installed")
+        let install = window.buttons["Install Helper"]
+        XCTAssertTrue(install.isEnabled)
+        install.click()
+        XCTAssertTrue(waitFor { (helper.value as? String) == "Status: installed" }, "\(helper.value ?? "")")
+        XCTAssertFalse(install.isEnabled)
+        XCTAssertTrue(continueButton.isEnabled)
         continueButton.click()
         XCTAssertTrue(app.tables["pane.left.table"].waitForExistence(timeout: 5))
         XCTAssertFalse(window.exists)

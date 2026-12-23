@@ -33,7 +33,7 @@ extension MainWindowController {
     func showSameFolderInOtherPane() {
         let pane = activePane
         otherPane.navigate(to: pane.model.directory, cursor: pane.cursorPath)
-        announce("\(pane.model.directory.displayName), other pane")
+        announceImmediately("\(pane.model.directory.displayName), other pane")
     }
 
     /// The cursor folder (or, on a file, the current folder) in the left or right pane.
@@ -42,10 +42,10 @@ extension MainWindowController {
         let target = side == .left ? left : right
         if let item = pane.cursorItem, item.isDirectoryLike {
             target.navigate(to: item.path)
-            if target !== pane { announce("\(item.name), \(side == .left ? "left" : "right") pane") }
+            if target !== pane { announceImmediately("\(item.name), \(side == .left ? "left" : "right") pane") }
         } else if target !== pane {
             target.navigate(to: pane.model.directory, cursor: pane.cursorPath)
-            announce("\(pane.model.directory.displayName), \(side == .left ? "left" : "right") pane")
+            announceImmediately("\(pane.model.directory.displayName), \(side == .left ? "left" : "right") pane")
         }
     }
 }

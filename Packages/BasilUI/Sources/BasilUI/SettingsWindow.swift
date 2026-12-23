@@ -7,21 +7,22 @@ import BasilUsage
 import ServiceManagement
 import SwiftUI
 
-/// The sections of Settings, in the sidebar's order.
+/// The sections of Settings, in the sidebar's order: the app, how the panes look, moving around,
+/// working with files, tools, then what the user makes their own (sounds, keys, menus, plugins).
 public enum SettingsTab: String, Hashable, Sendable, CaseIterable {
-    case general, views, display, navigation, search, bookmarks, startMenu, menus, copying, confirmations, editing, sounds, keys, plugins, themes
+    case general, display, views, themes, navigation, bookmarks, operations, confirmations, search, editing, sounds, keys, menus, startMenu, plugins
 
     var title: String {
         switch self {
         case .general: "General"
         case .views: "Views and Columns"
         case .display: "Display"
-        case .navigation: "Navigation"
-        case .search: "Search"
+        case .navigation: "Navigation and Selection"
+        case .search: "Search and Disk Usage"
         case .bookmarks: "Bookmarks"
         case .startMenu: "Start Menu"
         case .menus: "Menus"
-        case .copying: "Copying"
+        case .operations: "File Operations"
         case .confirmations: "Confirmations"
         case .editing: "Editor and Terminal"
         case .sounds: "Sounds and Speech"
@@ -47,15 +48,15 @@ public final class SettingsWindowController: NSWindowController {
     static var commands: CommandRegistry?
     /// Runs a command in the main window (Try It in Start Menu; set by the main window).
     static var runCommand: ((CommandID) -> Void)?
-    /// Check Now in General (set by the main window).
+    /// Check for Updates Now in General (set by the main window).
     static var checkForUpdates: (() -> Void)?
-    /// The search index's status and Rebuild in Search (set by the main window).
+    /// The search index's status and Rebuild in Search and Disk Usage (set by the main window).
     static var searchIndex: SearchIndexStatus?
     /// The plugins for the Plugins tab (set by the main window).
     static var plugins: PluginManager?
-    /// Disk Usage's saved scans for General (set by the main window).
+    /// Disk Usage's saved scans for Search and Disk Usage (set by the main window).
     static var savedScans: UsageSnapshotStore?
-    /// Called after General deleted every saved scan, so an open Disk Usage window forgets them.
+    /// Called after Settings deleted every saved scan, so an open Disk Usage window forgets them.
     static var savedScansDeleted: (() -> Void)?
 
     public static func show(settings: SettingsStore, tab: SettingsTab = .general) {
@@ -337,7 +338,7 @@ struct SettingsView: View {
             switch tab {
             case .keys, .startMenu, .menus: keys != nil
             case .plugins: SettingsWindowController.plugins != nil
-            case .search: SettingsWindowController.searchIndex != nil
+            case .search: SettingsWindowController.searchIndex != nil || SettingsWindowController.savedScans != nil
             default: true
             }
         }
@@ -358,13 +359,19 @@ struct SettingsView: View {
         case .display: DisplaySettings(store: store)
         case .navigation: NavigationSettings(store: store)
         case .search:
-            if let index = SettingsWindowController.searchIndex {
-                Form { SearchIndexSettings(store: store, index: index) }.settingsForm()
+            Form {
+                if let index = SettingsWindowController.searchIndex {
+                    Section("Search index") { SearchIndexSettings(store: store, index: index) }
+                }
+                if let scans = SettingsWindowController.savedScans {
+                    Section("Disk Usage") { SavedScansSettings(store: store, scans: scans) }
+                }
             }
+            .settingsForm()
         case .bookmarks: BookmarkSettings(store: store)
         case .startMenu: if let keys { StartMenuSettings(store: store, keys: keys) }
         case .menus: if let keys { MenuSettings(store: store, keys: keys) }
-        case .copying: CopySettings(store: store)
+        case .operations: OperationSettings(store: store)
         case .confirmations: ConfirmationSettings(store: store)
         case .editing: EditorSettings(store: store)
         case .sounds: FeedbackSettingsView(store: store)
@@ -375,29 +382,29 @@ struct SettingsView: View {
     }
 }
 
-/// General: updates.
+/// General: updates and the administrator helper.
 struct GeneralSettings: View {
     @Bindable var store: SettingsStore
 
     var body: some View {
         Form {
-            Toggle(isOn: $store.settings.checkForUpdates) { ControlLabel("Check for updates automatically") }
-                .accessibilityLabel("Check for updates automatically")
-            Text("Basil looks for a new release on GitHub when it starts and once a day, and asks before installing it. Basil > Check for Updates... looks at any time.")
-                .font(.callout)
-                .foregroundStyle(Theme.secondaryTextColor)
-            if let check = SettingsWindowController.checkForUpdates {
-                Button("Check for Updates Now") { check() }
+            Section("Updates") {
+                Toggle(isOn: $store.settings.checkForUpdates) { ControlLabel("Check for updates automatically") }
+                    .accessibilityLabel("Check for updates automatically")
+                Text("Basil looks for a new release on GitHub when it starts and once a day, and asks before installing it. Basil > Check for Updates... looks at any time.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+                if let check = SettingsWindowController.checkForUpdates {
+                    Button("Check for Updates Now") { check() }
+                }
             }
-            if let scans = SettingsWindowController.savedScans {
-                SavedScansSettings(store: store, scans: scans)
-            }
+            Section("Administrator helper") { AdministratorHelperSettings() }
         }
         .settingsForm()
     }
 }
 
-/// General: Disk Usage's saved scans (Option+Shift+F7), with a button that deletes them all.
+/// Search and Disk Usage: Disk Usage's saved scans (Option+Shift+F7), with a button that deletes them all.
 struct SavedScansSettings: View {
     @Bindable var store: SettingsStore
     let scans: UsageSnapshotStore
@@ -406,9 +413,6 @@ struct SavedScansSettings: View {
     @State private var confirming = false
 
     var body: some View {
-        Text("Disk Usage")
-            .font(.headline)
-            .accessibilityAddTraits(.isHeader)
         Text("Disk Usage (Option+Shift+F7) keeps the last 10 scans of each folder, so its Changes tab can show what grew or shrank since then.")
             .font(.callout)
             .foregroundStyle(Theme.secondaryTextColor)
@@ -670,21 +674,25 @@ struct NavigationSettings: View {
 
     var body: some View {
         Form {
-            Toggle(isOn: $store.settings.goToRootOnVolumeSwitch) { ControlLabel("Go to the root when choosing a volume") }
-                .accessibilityLabel("Go to the root when choosing a volume")
-            Text("When off, choosing a volume from the drive menu returns to the last folder you visited on it.")
-                .font(.callout)
-                .foregroundStyle(Theme.secondaryTextColor)
-            Toggle(isOn: $store.settings.spaceCalculatesFolderSizes) { ControlLabel("Space calculates folder sizes") }
-                .accessibilityLabel("Space calculates folder sizes")
-            Text("When on, selecting a folder with Space also calculates its size, like Cmd+Shift+S.")
-                .font(.callout)
-                .foregroundStyle(Theme.secondaryTextColor)
-            Toggle(isOn: $store.settings.invertIncludesFolders) { ControlLabel("Invert Selection also inverts folders") }
-                .accessibilityLabel("Invert Selection also inverts folders")
-            Text("When off, Invert Selection (Numpad Multiply) changes only files and leaves selected folders selected, like Total Commander.")
-                .font(.callout)
-                .foregroundStyle(Theme.secondaryTextColor)
+            Section("Volumes") {
+                Toggle(isOn: $store.settings.goToRootOnVolumeSwitch) { ControlLabel("Go to the root when choosing a volume") }
+                    .accessibilityLabel("Go to the root when choosing a volume")
+                Text("When off, choosing a volume from the drive menu returns to the last folder you visited on it.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+            }
+            Section("Selection") {
+                Toggle(isOn: $store.settings.spaceCalculatesFolderSizes) { ControlLabel("Space calculates folder sizes") }
+                    .accessibilityLabel("Space calculates folder sizes")
+                Text("When on, selecting a folder with Space also calculates its size, like Cmd+Shift+S.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+                Toggle(isOn: $store.settings.invertIncludesFolders) { ControlLabel("Invert Selection also inverts folders") }
+                    .accessibilityLabel("Invert Selection also inverts folders")
+                Text("When off, Invert Selection (Numpad Multiply) changes only files and leaves selected folders selected, like Total Commander.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+            }
         }
         .settingsForm()
     }
@@ -697,9 +705,6 @@ struct SearchIndexSettings: View {
     let index: SearchIndexStatus
 
     var body: some View {
-        Text("Search index")
-            .font(.headline)
-            .accessibilityAddTraits(.isHeader)
         Text("Find Files finds names at once on the volumes ticked here. Each index is built in the background and kept up to date while Basil runs; changes made while Basil was closed or the disk was not connected are read when it is back. Network volumes also see changes made from other computers only when they are scanned again.")
             .font(.callout)
             .foregroundStyle(Theme.secondaryTextColor)
@@ -732,42 +737,47 @@ struct SearchIndexSettings: View {
     }
 }
 
-// MARK: - Copying
+// MARK: - File operations
 
-struct CopySettings: View {
+struct OperationSettings: View {
     @Bindable var store: SettingsStore
 
     var body: some View {
         Form {
-            Toggle(isOn: $store.settings.showProgressWindow) { ControlLabel("Show a progress window for operations") }
-                .accessibilityLabel("Show a progress window for operations")
-            Text("Like Total Commander: a running copy, move, delete, pack or test shows its progress in a window with Background, Pause and Cancel. Background hides it; the operation keeps running in the queue (Cmd+Shift+J).")
-                .font(.callout)
-                .foregroundStyle(Theme.secondaryTextColor)
-            Toggle(isOn: $store.settings.secureCopy) { ControlLabel("Secure copy and move") }
-                .accessibilityLabel("Secure copy and move")
-            Text("On: Basil copies into a temporary file, checks afterwards whether the source changed during the copy and copies the changed parts again, flushes to disk, then renames the file into place. A move deletes the source only when its copy is complete. Off (default): copying works like Total Commander and writes straight to the target. A file that is still being written can then be copied incomplete.")
-                .font(.callout)
-                .foregroundStyle(Theme.secondaryTextColor)
-            Toggle(isOn: $store.settings.verifyCopies) { ControlLabel("Verify copies by reading the destination back") }
-                .accessibilityLabel("Verify copies by reading the destination back")
-            Text("Reads every copied file again and compares it with what was read from the source. Slower; off by default. Applies to copy and move.")
-                .font(.callout)
-                .foregroundStyle(Theme.secondaryTextColor)
-            Stepper(value: $store.settings.unstableSourceRetries, in: 0...10) {
-                ControlLabel("Retries when a file changes during copying: \(store.settings.unstableSourceRetries)")
+            Section("Progress") {
+                Toggle(isOn: $store.settings.showProgressWindow) { ControlLabel("Show a progress window for operations") }
+                    .accessibilityLabel("Show a progress window for operations")
+                Text("Like Total Commander: a running copy, move, delete, pack or test shows its progress in a window with Background, Pause and Cancel. Background hides it; the operation keeps running in the queue (Cmd+Shift+J).")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
             }
-            .accessibilityLabel("Retries when a file changes during copying")
-            .accessibilityValue("\(store.settings.unstableSourceRetries)")
-            Text("Secure mode only. A file that is still being written is read again this many times, waiting longer each time, before Basil asks what to do.")
-                .font(.callout)
-                .foregroundStyle(Theme.secondaryTextColor)
-            Toggle(isOn: $store.settings.packMacMetadata) { ControlLabel("Store macOS metadata in archives") }
-                .accessibilityLabel("Store macOS metadata in archives")
-            Text("Packing zip and tar archives keeps extended attributes, Finder tags and resource forks, the way Finder does (zip archives get a __MACOSX folder, which other systems show as extra files). Basil restores them when extracting. On by default.")
-                .font(.callout)
-                .foregroundStyle(Theme.secondaryTextColor)
-            AdministratorHelperSettings()
+            Section("Copy and move") {
+                Toggle(isOn: $store.settings.secureCopy) { ControlLabel("Secure copy and move") }
+                    .accessibilityLabel("Secure copy and move")
+                Text("On: Basil copies into a temporary file, checks afterwards whether the source changed during the copy and copies the changed parts again, flushes to disk, then renames the file into place. A move deletes the source only when its copy is complete. Off (default): copying works like Total Commander and writes straight to the target. A file that is still being written can then be copied incomplete.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+                Toggle(isOn: $store.settings.verifyCopies) { ControlLabel("Verify copies by reading the destination back") }
+                    .accessibilityLabel("Verify copies by reading the destination back")
+                Text("Reads every copied file again and compares it with what was read from the source. Slower; off by default. Applies to copy and move.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+                Stepper(value: $store.settings.unstableSourceRetries, in: 0...10) {
+                    ControlLabel("Retries when a file changes during copying: \(store.settings.unstableSourceRetries)")
+                }
+                .accessibilityLabel("Retries when a file changes during copying")
+                .accessibilityValue("\(store.settings.unstableSourceRetries)")
+                Text("Secure mode only. A file that is still being written is read again this many times, waiting longer each time, before Basil asks what to do.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+            }
+            Section("Archives") {
+                Toggle(isOn: $store.settings.packMacMetadata) { ControlLabel("Store macOS metadata in archives") }
+                    .accessibilityLabel("Store macOS metadata in archives")
+                Text("Packing zip and tar archives keeps extended attributes, Finder tags and resource forks, the way Finder does (zip archives get a __MACOSX folder, which other systems show as extra files). Basil restores them when extracting. On by default.")
+                    .font(.callout)
+                    .foregroundStyle(Theme.secondaryTextColor)
+            }
         }
         .settingsForm()
     }
@@ -821,20 +831,33 @@ struct ConfirmationSettings: View {
     }
 }
 
-/// The administrator helper's state and a way to remove it.
+/// The administrator helper's state, installing (or updating) and removing it.
 struct AdministratorHelperSettings: View {
     @State private var status = HelperInstallation.statusText
     @State private var message = ""
+    @State private var working = false
+
+    private var state: HelperInstallation.State { HelperInstallation.state() }
 
     var body: some View {
         Text("Administrator helper: \(status)")
             .accessibilityIdentifier("settings.helperStatus")
-        Text("Copying or moving items into folders you may not change (Applications, Library) asks for an administrator password and works through a helper that runs as the system administrator. The first time, Basil asks to install it in the Library folder of the startup disk, which also needs an administrator password. macOS lists it under Allow in the Background in System Settings, where it must stay on. New items made this way belong to the system administrator (root).")
+        Text("Copying, moving, deleting and measuring items you may not change or read as yourself asks for an administrator password and works through a helper that runs as the system administrator. Install it here, or let Basil ask the first time it is needed. It goes into the Library folder of the startup disk, which also needs an administrator password. macOS lists it under Allow in the Background in System Settings, where it must stay on. New items made this way belong to the system administrator (root).")
             .font(.callout)
             .foregroundStyle(Theme.secondaryTextColor)
         HStack {
-            Button("Remove Helper") {
+            Button(state == .outdated ? "Update Helper" : "Install Helper") {
+                working = true
                 Task { @MainActor in
+                    let result = await HelperInstallation.installFromSetup()
+                    finished(result.message)
+                }
+            }
+            .disabled(working || !(state == .notInstalled || state == .outdated))
+            Button("Remove Helper") {
+                working = true
+                Task { @MainActor in
+                    let message: String
                     do {
                         try await HelperInstallation.remove()
                         message = "The helper was removed."
@@ -843,13 +866,20 @@ struct AdministratorHelperSettings: View {
                     } catch {
                         message = "The helper could not be removed: \(error.localizedDescription)"
                     }
-                    status = HelperInstallation.statusText
+                    finished(message)
                 }
             }
-            .disabled(status == "Not installed")
+            .disabled(working || !(state == .current || state == .outdated))
             Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
         }
         if !message.isEmpty { Text(message) }
+    }
+
+    private func finished(_ message: String) {
+        working = false
+        self.message = message
+        status = HelperInstallation.statusText
+        Announcement.post(message)
     }
 }
 
