@@ -1,6 +1,11 @@
 # Progress
 
-## Current state (2026-12-23)
+## Current state (2026-12-24)
+
+Together with Mint (2026-12-24, requested):
+- Mint (github.com/Flameborn/mint) is in the terminal list.
+- A folder or file that another app opens with Basil is shown in the active pane, current tab, like Cmd+G (user's choice, not a new tab). A file is never opened, only the cursor goes to it.
+- Next: the user trying Mint's action key with Basil and VoiceOver.
 
 More Git commands (2026-12-23, requested):
 - Commands > Git also has Tags, Stash Changes, Stashes, Remotes, Add to .gitignore, Create Repository and Clone Repository (Stash Changes and Add to .gitignore are in the context menu too). The Log window has Revert, Cherry-Pick, New Branch Here and Copy Hash; the Branches window has Show Log. The Commit window helps out of conflicts: Use Ours, Use Theirs, Mark Resolved, Continue, Abort.

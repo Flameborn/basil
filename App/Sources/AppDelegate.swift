@@ -47,6 +47,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FirstSetupWindowController.runIfNeeded(check: check) { [weak self] in self?.start() }
     }
 
+    /// Handed over before the window was there: at launch, or while First Setup shows.
+    private var urlsToShow: [URL] = []
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if let mainWindowController { mainWindowController.show(urls) } else { urlsToShow += urls }
+    }
+
     private func start() {
         providers.register(LocalProvider())
         let archives = ArchiveOpener() // UnRAR (linked in) and libarchive
@@ -245,6 +252,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.showWindow(nil)
         mainWindowController = controller
         NSApp.activate()
+        if !urlsToShow.isEmpty { controller.show(urlsToShow) }
+        urlsToShow = []
         Task { await plugins.startEnabled() }
         // Updates from GitHub releases: automatic checks only in Release builds (UI tests and
         // development builds never ask); Basil > Check for Updates... works in every build.

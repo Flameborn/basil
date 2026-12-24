@@ -48,6 +48,12 @@ targets:
         LSApplicationCategoryType: public.app-category.utilities
         NSHumanReadableCopyright: "Copyright 2026 Flameborn. MIT License."
         NSPrincipalClass: NSApplication
+        # Folders can be opened with Basil; it never becomes their default app by itself.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Folder
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            LSItemContentTypes: [public.folder]
         # Dropbox: the app key (Config/Dropbox.local.xcconfig). The sign-in returns to
         # http://localhost:21745/dropbox, served by Basil while it waits (SignInReturnServer).
         BasilDropboxAppKey: $(BASIL_DROPBOX_APP_KEY)

@@ -70,6 +70,18 @@ extension PaneUITests {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).contains("note.txt") }, "\(names(in: leftTable))")
     }
 
+    /// What Mint's Show in Basil does: another app opens a folder or a file with Basil. The test
+    /// runner's sandbox can only hand them over at launch, before the window is there.
+    func testShowsWhatOtherAppsOpen() throws {
+        let window = app.windows.element(boundBy: 0)
+        app.open(URL(fileURLWithPath: "/System/Library/Fonts/Supplemental", isDirectory: true))
+        XCTAssertTrue(waitFor { window.title == "Supplemental - Basil" }, window.title)
+        app.open(URL(fileURLWithPath: "/System/Library/Fonts/Menlo.ttc"))
+        XCTAssertTrue(waitFor { window.title == "Fonts - Basil" }, window.title)
+        let row = leftTable.tableRows.containing(NSPredicate(format: "label BEGINSWITH 'Menlo' OR value BEGINSWITH 'Menlo'")).firstMatch
+        XCTAssertTrue(waitFor { row.isSelected }, leftTable.debugDescription)
+    }
+
     func testGoToPathOnClipboard() throws {
         XCTAssertTrue(waitFor { self.names(in: self.leftTable).count == 6 })
         let fixture = try XCTUnwrap(app.groups["pane.left.path"].value as? String)

@@ -311,7 +311,6 @@ extension MainWindowController {
     /// cursor on it.
     func goToClipboardPath() {
         let pasteboard = NSPasteboard.general
-        let pane = activePane
         var target: VFSPath?
         if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first {
             target = .local(url.standardizedFileURL.path)
@@ -324,6 +323,23 @@ extension MainWindowController {
             }
         }
         guard let target else { return announceImmediately("No path on the clipboard") }
+        go(to: target)
+    }
+
+    /// Folders and files another app opens with Basil (Mint's Show in Basil, `open -a Basil path`):
+    /// shown in the active pane like Cmd+G does. Nothing is opened or run. With several, the first.
+    public func show(_ urls: [URL]) {
+        guard let url = urls.first(where: \.isFileURL) else { return }
+        showWindow(nil)
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+        // A sheet keeps the keys; it stays in front.
+        if window?.attachedSheet == nil { window?.makeFirstResponder(activePane.tableView) }
+        go(to: .local(url.standardizedFileURL.path))
+    }
+
+    /// A folder is opened in the active pane, of anything else its folder with the cursor on it.
+    private func go(to target: VFSPath) {
+        let pane = activePane
         Task {
             guard let item = try? await providers.provider(for: target.location).item(at: target) else {
                 return announceImmediately("Not found: \(target.location == .local ? target.path : target.displayDescription)")

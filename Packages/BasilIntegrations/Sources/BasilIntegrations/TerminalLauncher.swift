@@ -32,6 +32,7 @@ public enum TerminalCatalog {
 
     public private(set) static var all: [TerminalApp] = [
         TerminalApp(id: "terminal", name: "Terminal", bundleID: "com.apple.Terminal", launch: .openFolder),
+        TerminalApp(id: "mint", name: "Mint", bundleID: "com.flameborn.mint", launch: .openFolder),
         TerminalApp(id: "iterm2", name: "iTerm2", bundleID: "com.googlecode.iterm2", launch: .openFolder),
         TerminalApp(id: "ghostty", name: "Ghostty", bundleID: "com.mitchellh.ghostty", launch: .openFolder),
         TerminalApp(id: "warp", name: "Warp", bundleID: "dev.warp.Warp-Stable", launch: .openFolder),

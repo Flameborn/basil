@@ -6,6 +6,9 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 ## Unreleased
 
+- Mint, the accessible terminal, is in the list of terminals for Cmd+Shift+T (Settings, Editor and Terminal), when it is installed.
+- Other apps can show a folder or a file in Basil: the active pane goes to the folder, with the cursor on the file. Mint's action key does this, and `open -a Basil path` does it from any shell. In the Finder, folders have Basil under Open With.
+
 ## 1.2.0 - 2026-12-23
 
 - More Git commands (Commands, Git; none has a default key, assign them in Settings, Keys):
