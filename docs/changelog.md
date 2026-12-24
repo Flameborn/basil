@@ -8,6 +8,8 @@ Entries for merged pull requests are added by the Changelog workflow from the pu
 
 - Mint, the accessible terminal, is in the list of terminals for Cmd+Shift+T (Settings, Editor and Terminal), when it is installed.
 - Other apps can show a folder or a file in Basil: the active pane goes to the folder, with the cursor on the file. Mint's action key does this, and `open -a Basil path` does it from any shell. In the Finder, folders have Basil under Open With.
+- Start menu entries whose output goes to a terminal now run in Mint or WezTerm too, when that is your chosen terminal. Until now only Terminal and iTerm2 could; other terminals still use Terminal.
+- Open Terminal (Cmd+Shift+T) brings WezTerm, Kitty and Alacritty to the front, like the other terminals.
 
 ## 1.2.0 - 2026-12-23
 

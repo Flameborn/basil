@@ -335,7 +335,7 @@ struct StartMenuSettings: View {
                 .fixedSize()
             }
             askFirstToggle(id, "Show the command to change it before it runs")
-            Text("The command runs in the command line's shell (Settings, Editor and Terminal), in the start folder or the current one. Values of placeholders are quoted for the shell where they stand, so %P%N or \"%P%N\" both work with any name. A terminal entry runs in Terminal, or iTerm2 when it is the chosen terminal.")
+            Text("The command runs in the command line's shell (Settings, Editor and Terminal), in the start folder or the current one. Values of placeholders are quoted for the shell where they stand, so %P%N or \"%P%N\" both work with any name. A terminal entry runs in the chosen terminal if that is Terminal, Mint, iTerm2 or WezTerm, otherwise in Terminal.")
                 .font(.callout)
                 .foregroundStyle(Theme.secondaryTextColor)
                 .fixedSize(horizontal: false, vertical: true)

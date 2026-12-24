@@ -199,34 +199,12 @@ extension MainWindowController {
         }
     }
 
-    /// Runs the command in a new terminal window through a `.command` script, which Terminal and
-    /// iTerm2 run when they open it. The window stays open with the shell afterwards. Other
-    /// terminals chosen in Settings cannot be handed a command, so Terminal is used for them.
+    /// Runs the command in a new window of the chosen terminal, or Terminal when that one cannot be
+    /// handed a command.
     private func openInTerminal(_ command: String, folder: URL, shell: String) async throws {
         let shellPath = shell.trimmingCharacters(in: .whitespaces).isEmpty ? ShellCommand.loginShell : shell
-        let q = StartMenuPlaceholders.shellQuoted
-        let script = """
-        #!/bin/sh
-        rm -f "$0"
-        cd \(q(folder.path)) || exit 1
-        clear
-        \(q(shellPath)) -l -c \(q(command))
-        exec \(q(shellPath)) -l
-        """
-        let scratch = Self.startScratch
-        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-        let file = scratch.appendingPathComponent("run-\(UUID().uuidString).command")
-        try Data(script.utf8).write(to: file)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
-        let chosen = TerminalCatalog.terminal(id: settings.settings.terminalID)
-        let ids = ["com.apple.Terminal", "com.googlecode.iterm2"]
-        let bundleID = chosen?.bundleID.flatMap { ids.contains($0) ? $0 : nil } ?? "com.apple.Terminal"
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
-            throw TerminalLaunchError.notInstalled(bundleID == "com.apple.Terminal" ? "Terminal" : "iTerm2")
-        }
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        _ = try await NSWorkspace.shared.open([file], withApplicationAt: app, configuration: configuration)
+        try await TerminalLauncher.run(command, in: folder, shell: shellPath,
+                                       terminal: TerminalCatalog.scriptRunner(id: settings.settings.terminalID), scratch: Self.startScratch)
     }
 
     // MARK: Open and Go To

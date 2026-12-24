@@ -4,6 +4,8 @@
 
 Together with Mint (2026-12-24, requested):
 - Mint (github.com/Flameborn/mint) is in the terminal list.
+- Start menu entries with the output Terminal run in the chosen terminal if it is Terminal, Mint, iTerm2 or WezTerm. Tried with WezTerm (running and not), Mint and Terminal; iTerm2 is not installed here.
+- Open Terminal focuses terminals started as programs too (requested). Tried with WezTerm; Kitty and Alacritty are not installed here.
 - A folder or file that another app opens with Basil is shown in the active pane, current tab, like Cmd+G (user's choice, not a new tab). A file is never opened, only the cursor goes to it.
 - Next: the user trying Mint's action key with Basil and VoiceOver.
 
