@@ -155,9 +155,9 @@ public final class MainWindowController: NSWindowController, WorkspaceContext {
         super.init(window: window)
 
         for pane in [left, right] {
-            pane.commandBar.onRun = { [weak self, weak pane] text in
+            pane.commandBar.onRun = { [weak self, weak pane] text, inTerminal in
                 guard let self, let pane else { return }
-                runCommandLine(text, in: pane)
+                runCommandLine(text, in: pane, inTerminal: inTerminal)
             }
         }
         BuiltinCommands.register(in: commands, window: self)

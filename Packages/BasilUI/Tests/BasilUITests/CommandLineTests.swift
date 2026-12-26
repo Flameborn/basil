@@ -39,6 +39,31 @@ import Testing
         #expect(text.accessibilityFocusedUIElement as? OutputTextView === text)
     }
 
+    /// AppKit gives the field the same selector for both keys.
+    @MainActor
+    @Test func shiftReturnRunsInATerminal() throws {
+        let suite = "basil-commandline-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 100), styleMask: .titled, backing: .buffered, defer: true)
+        let bar = CommandLineBar(defaults: defaults)
+        window.contentView?.addSubview(bar)
+        var runs: [String] = []
+        bar.onRun = { text, inTerminal in runs.append("\(text) \(inTerminal)") }
+        for flags: NSEvent.ModifierFlags in [[], .shift] {
+            bar.show(folder: "Downloads")
+            let editor = try #require(window.firstResponder as? NSTextView)
+            editor.insertText("make", replacementRange: editor.selectedRange())
+            let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                                                    context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+            // Not through the application's event queue: waiting on it ends the test run.
+            bar.isShiftDown = { key.modifierFlags.contains(.shift) }
+            editor.keyDown(with: key)
+        }
+        #expect(runs == ["make false", "make true"])
+        #expect(defaults.stringArray(forKey: CommandHistory.key) == ["make"])
+    }
+
     @Test func cdChangesThePaneFolder() {
         #expect(CommandLineAction("cd") == .changeDirectory(nil))
         #expect(CommandLineAction("cd ~") == .changeDirectory(nil))

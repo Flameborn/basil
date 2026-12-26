@@ -7,14 +7,18 @@ import BasilVFS
 
 /// The pane's command line, like Total Commander's: an edit field that pops up under the list.
 /// Return runs the command in the pane's folder (`MainWindowController.runCommandLine`),
+/// Shift+Return runs it in a new window of the chosen terminal,
 /// Escape or Tab go back to the list, Up and Down walk through earlier commands, Ctrl+Return
 /// inserts the cursor item's name and Ctrl+Shift+Return its full path.
 @MainActor
 final class CommandLineBar: ThemedBox, NSTextFieldDelegate {
-    var onRun: ((String) -> Void)?
+    var onRun: ((_ command: String, _ inTerminal: Bool) -> Void)?
     var onClose: (() -> Void)?
     /// The cursor item's name (false) or full path (true), quoted for the shell when needed.
     var cursorText: ((Bool) -> String?)?
+
+    /// Of the key being handled; replaced in tests.
+    var isShiftDown: () -> Bool = { NSApp.currentEvent?.modifierFlags.contains(.shift) == true }
 
     private let label = NSTextField(labelWithString: "")
     private let field = NSTextField()
@@ -40,7 +44,7 @@ final class CommandLineBar: ThemedBox, NSTextFieldDelegate {
         field.delegate = self
         field.placeholderString = "A shell command, or cd and a folder"
         field.setAccessibilityIdentifier("commandLine.field")
-        field.setAccessibilityHelp("Return runs the command. Escape goes back to the list. Up and Down go through earlier commands. "
+        field.setAccessibilityHelp("Return runs the command, Shift Return runs it in a terminal window. Escape goes back to the list. Up and Down go through earlier commands. "
             + "Control Return inserts the cursor item's name, Control Shift Return its path.")
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
@@ -89,7 +93,8 @@ final class CommandLineBar: ThemedBox, NSTextFieldDelegate {
             history.add(text)
             field.stringValue = ""
             historyIndex = nil
-            onRun?(text)
+            // Shift+Return comes as the same selector.
+            onRun?(text, isShiftDown())
             return true
         case #selector(NSResponder.cancelOperation(_:)), #selector(NSResponder.insertTab(_:)),
              #selector(NSResponder.insertBacktab(_:)):
@@ -225,8 +230,8 @@ enum CommandLineAction: Equatable {
 }
 
 extension MainWindowController {
-    /// Return in a pane's command line.
-    func runCommandLine(_ text: String, in pane: PaneViewController) {
+    /// Return in a pane's command line; with Shift, `inTerminal`. "cd" changes the pane's folder either way.
+    func runCommandLine(_ text: String, in pane: PaneViewController, inTerminal: Bool = false) {
         let directory = pane.model.directory
         switch CommandLineAction(text) {
         case .changeDirectory(let target):
@@ -241,6 +246,10 @@ extension MainWindowController {
             }
             let folderName = pane.commandLineFolderName
             pane.hideCommandLine()
+            if inTerminal {
+                return runInTerminal(command, folder: URL(fileURLWithPath: local.path, isDirectory: true),
+                                     shell: settings.settings.commandLineShell)
+            }
             Task {
                 // VoiceOver follows the focus back to the list and raises the main window (it sets
                 // AXMain) about 0.1 s later; an output window opened before that ended up behind it.

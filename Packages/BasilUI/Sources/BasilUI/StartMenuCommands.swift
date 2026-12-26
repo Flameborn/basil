@@ -189,22 +189,22 @@ extension MainWindowController {
                 commandLineFinished(in: directory)
             }
         case .terminal:
-            Task {
-                do {
-                    try await openInTerminal(command, folder: folderURL, shell: shell)
-                } catch {
-                    announceImmediately("Could not open the terminal: \(error.localizedDescription)")
-                }
-            }
+            runInTerminal(command, folder: folderURL, shell: shell)
         }
     }
 
     /// Runs the command in a new window of the chosen terminal, or Terminal when that one cannot be
     /// handed a command.
-    private func openInTerminal(_ command: String, folder: URL, shell: String) async throws {
+    func runInTerminal(_ command: String, folder: URL, shell: String) {
         let shellPath = shell.trimmingCharacters(in: .whitespaces).isEmpty ? ShellCommand.loginShell : shell
-        try await TerminalLauncher.run(command, in: folder, shell: shellPath,
-                                       terminal: TerminalCatalog.scriptRunner(id: settings.settings.terminalID), scratch: Self.startScratch)
+        Task {
+            do {
+                try await TerminalLauncher.run(command, in: folder, shell: shellPath,
+                                               terminal: TerminalCatalog.scriptRunner(id: settings.settings.terminalID), scratch: Self.startScratch)
+            } catch {
+                announceImmediately("Could not open the terminal: \(error.localizedDescription)")
+            }
+        }
     }
 
     // MARK: Open and Go To
