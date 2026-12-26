@@ -12,7 +12,8 @@ so running this twice for the same pull request is safe.
 
     scripts/changelog-pr.py 12              add pull request 12 (read with gh)
     scripts/changelog-pr.py 12 --dry-run    print what would be added
-    scripts/changelog-pr.py --event FILE    add the pull request of a GitHub event (the workflow)
+    scripts/changelog-pr.py --push OLD NEW  add the pull requests that a push from commit OLD to
+                                            commit NEW merged (the workflow; needs both commits)
     scripts/changelog-pr.py --check --event FILE
                                             fail when the description has no usable Changelog
                                             section and no "no changelog" label
@@ -27,11 +28,25 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHANGELOG = os.path.join(ROOT, "docs", "changelog.md")
 SKIP_LABEL = "no changelog"
 SKIP_WORDS = {"none", "n/a", "na", "skip", "nothing", "no changelog"}
+BRANCH = "master"
+# GitHub may need a moment after a push until it calls a pull request merged.
+TRIES = 6
+WAIT = 10
+
+
+def run(*args):
+    return subprocess.run(args, check=True, capture_output=True, text=True, cwd=ROOT).stdout
+
+
+def api(path):
+    """An answer of GitHub about this repository."""
+    return json.loads(run("gh", "api", f"repos/{{owner}}/{{repo}}/{path}".rstrip("/")))
 
 
 class PullRequest:
@@ -47,12 +62,9 @@ class PullRequest:
         self.owner = owner
 
     @classmethod
-    def from_event(cls, path):
-        with open(path, encoding="utf-8") as handle:
-            event = json.load(handle)
-        pr = event["pull_request"]
+    def from_api(cls, pr, repo):
+        """From GitHub's own form of a pull request and its repository, as in events."""
         user = pr.get("user") or {}
-        repo = event["repository"]
         return cls(
             number=pr["number"],
             title=pr.get("title"),
@@ -66,23 +78,14 @@ class PullRequest:
         )
 
     @classmethod
+    def from_event(cls, path):
+        with open(path, encoding="utf-8") as handle:
+            event = json.load(handle)
+        return cls.from_api(event["pull_request"], event["repository"])
+
+    @classmethod
     def from_gh(cls, number):
-        def gh(*args):
-            return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, cwd=ROOT).stdout
-        pr = json.loads(gh("pr", "view", str(number), "--json", "number,title,body,author,labels,url"))
-        repo = json.loads(gh("repo", "view", "--json", "url,owner"))
-        author = pr.get("author") or {}
-        return cls(
-            number=pr["number"],
-            title=pr.get("title"),
-            body=pr.get("body"),
-            author=author.get("login", ""),
-            author_is_bot=bool(author.get("is_bot")),
-            labels=[label["name"] for label in pr.get("labels", [])],
-            url=pr["url"],
-            repo_url=repo["url"],
-            owner=repo["owner"]["login"],
-        )
+        return cls.from_api(api(f"pulls/{number}"), api(""))
 
     @property
     def skipped(self):
@@ -178,18 +181,89 @@ def insert(changelog, entries):
         del lines[after]
     if after < len(lines):
         lines.insert(after, "")
+    else:
+        lines.append("")  # The file ends with a line break.
     return "\n".join(lines)
+
+
+def add(pr, dry_run):
+    entries = entries_for(pr)
+    if not entries:
+        print(f"Pull request #{pr.number}: nothing for the changelog.")
+        return
+    with open(CHANGELOG, encoding="utf-8") as handle:
+        changelog = handle.read()
+    if f"/pull/{pr.number})" in changelog:
+        print(f"Pull request #{pr.number} is already in the changelog.")
+        return
+    if not dry_run:
+        with open(CHANGELOG, "w", encoding="utf-8") as handle:
+            handle.write(insert(changelog, entries))
+    print("\n".join(entries))
+
+
+def merged_by_push(old, new):
+    """The pull requests that the commits after `old`, up to `new`, merged into the branch.
+
+    A commit only hints at a pull request, by its message or by GitHub's list; what counts is
+    that GitHub calls the pull request merged, and by one of these commits. That holds for
+    every way to merge, also locally.
+    """
+    commits = run("git", "rev-list", f"{old}..{new}").split()
+    named = set()
+    for subject in run("git", "log", "--format=%s", f"{old}..{new}").splitlines():
+        match = re.match(r"Merge pull request #(\d+) from ", subject) or re.search(r" \(#(\d+)\)$", subject)
+        if match:
+            named.add(int(match.group(1)))
+    for attempt in range(TRIES):
+        numbers = set(named)
+        for commit in commits:
+            numbers.update(pr["number"] for pr in api(f"commits/{commit}/pulls"))
+        merged, waiting = [], []
+        for number in sorted(numbers):
+            try:
+                pr = api(f"pulls/{number}")
+            except subprocess.CalledProcessError as error:
+                if "HTTP 404" in error.stderr:  # The number of an issue.
+                    continue
+                raise
+            if pr["base"]["ref"] != BRANCH:
+                continue
+            if pr["merged"]:
+                if pr["merge_commit_sha"] in commits or pr["head"]["sha"] in commits:
+                    merged.append(pr)
+            elif pr["state"] == "open" and (number in named or pr["head"]["sha"] in commits):
+                waiting.append(number)
+        if not waiting:
+            break
+        if attempt < TRIES - 1:
+            time.sleep(WAIT)
+    for number in waiting:
+        print(f"Pull request #{number} is still open: not added.")
+    merged.sort(key=lambda pr: pr["merged_at"])
+    repo = api("") if merged else None
+    return [PullRequest.from_api(pr, repo) for pr in merged]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("number", nargs="?", type=int, help="pull request number (read with gh)")
+    parser.add_argument("--push", nargs=2, metavar=("OLD", "NEW"), help="the commits before and after a push")
     parser.add_argument("--event", help="a GitHub pull_request event file")
     parser.add_argument("--check", action="store_true", help="only check the description")
     parser.add_argument("--dry-run", action="store_true", help="print the entries, change nothing")
     args = parser.parse_args()
-    if bool(args.number) == bool(args.event):
-        parser.error("give a pull request number or --event")
+    if [bool(args.number), bool(args.event), bool(args.push)].count(True) != 1:
+        parser.error("give a pull request number, --push or --event")
+    if args.push:
+        if args.check:
+            parser.error("--check needs a pull request number or --event")
+        prs = merged_by_push(*args.push)
+        if not prs:
+            print("No pull requests were merged.")
+        for pr in prs:
+            add(pr, args.dry_run)
+        return 0
     pr = PullRequest.from_event(args.event) if args.event else PullRequest.from_gh(args.number)
 
     if args.check:
@@ -214,21 +288,7 @@ def main():
             print(entry)
         return 0
 
-    entries = entries_for(pr)
-    if not entries:
-        print(f"Pull request #{pr.number}: nothing for the changelog.")
-        return 0
-    with open(CHANGELOG, encoding="utf-8") as handle:
-        changelog = handle.read()
-    if f"/pull/{pr.number})" in changelog:
-        print(f"Pull request #{pr.number} is already in the changelog.")
-        return 0
-    if args.dry_run:
-        print("\n".join(entries))
-        return 0
-    with open(CHANGELOG, "w", encoding="utf-8") as handle:
-        handle.write(insert(changelog, entries))
-    print("\n".join(entries))
+    add(pr, args.dry_run)
     return 0
 
 

@@ -2,24 +2,30 @@
 #
 # While a pull request is open: checks that its description has a "## Changelog" section
 # (or the "no changelog" label) and shows the entries that will be added.
-# When it is merged on GitHub: adds those entries to the Unreleased section of
-# docs/changelog.md, crediting the author, and pushes that to master.
+# When master is pushed to, also by a merge on GitHub: adds the entries of the pull requests
+# merged by it to the Unreleased section of docs/changelog.md, crediting the authors, and
+# pushes that to master.
 #
-# Safety: this runs on pull_request_target, so it has a write token, but it never checks out
-# or runs the pull request's code. It checks out master and reads only the event's data.
+# Safety: pull requests run with a token that can only read. A pull request can change this
+# file for its own check, so nothing may be added there that needs more. The token that can
+# write exists only for pushes to master, where everything that runs was merged before.
+# GitHub blocks pull_request_target in public repositories, so it is not used.
 name: Changelog
 
 on:
-  pull_request_target:
-    types: [opened, edited, reopened, synchronize, labeled, unlabeled, closed]
+  pull_request:
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
     branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
 
 jobs:
   check:
-    if: github.event.action != 'closed'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,10 +35,11 @@ jobs:
         run: python3 scripts/changelog-pr.py --check --event "$GITHUB_EVENT_PATH"
 
   record:
-    if: github.event.action == 'closed' && github.event.pull_request.merged == true
+    if: github.event_name == 'push' && !github.event.repository.fork
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
     # No concurrency group here: GitHub keeps only one pending run per group and cancels the
     # others, which would drop entries when several pull requests are merged at once. Runs that
     # race each other start again from the newest master instead.
@@ -40,21 +47,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: master
+          fetch-depth: 0
       - name: Add the entries to docs/changelog.md
         env:
-          NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          OLD: ${{ github.event.before }}
+          NEW: ${{ github.event.after }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for attempt in 1 2 3 4 5 6; do
             git fetch -q origin master
             git reset -q --hard origin/master
-            python3 scripts/changelog-pr.py --event "$GITHUB_EVENT_PATH"
+            python3 scripts/changelog-pr.py --push "$OLD" "$NEW"
             if git diff --quiet -- docs/changelog.md; then
               echo "Nothing to commit."
               exit 0
             fi
-            git commit -q -m "Changelog for pull request #$NUMBER" -- docs/changelog.md
+            git commit -q -m "Changelog for merged pull requests" -- docs/changelog.md
+            # A push with this token starts no workflow, so this does not run again for it.
             if git push -q origin HEAD:master; then exit 0; fi
             sleep $((attempt * 2 + RANDOM % 5))
           done

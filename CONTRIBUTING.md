@@ -72,7 +72,7 @@ The template is only filled in when you open the pull request on GitHub's websit
 
 ## What happens when your pull request is merged
 
-When a pull request is merged on GitHub, the Changelog workflow (`.github/workflows/changelog.yml`) adds its entries to the "Unreleased" section of [docs/changelog.md](docs/changelog.md), each followed by a link to the pull request and your GitHub name:
+When a pull request is merged, the Changelog workflow (`.github/workflows/changelog.yml`) adds its entries to the "Unreleased" section of [docs/changelog.md](docs/changelog.md), each followed by a link to the pull request and your GitHub name:
 
 ```markdown
 - Fixed: VoiceOver read each switch in Settings twice. ([#6](https://github.com/Flameborn/basil/pull/6), thanks to [@trypsynth](https://github.com/trypsynth))
@@ -85,7 +85,8 @@ At the next release those entries become the GitHub release notes, where you are
 - **Merging:** merge on GitHub with "Create a merge commit" (or squash for messy histories); both keep the contributor as author. The workflow then commits the changelog entry to `master` as github-actions, so run `git pull` before working locally again. `scripts/release.sh` stops when master and origin/master differ.
 - **Pull requests that should not appear in the changelog:** add the label "no changelog", or write "None" in the Changelog section.
 - **A weak or missing entry:** edit the pull request's description before merging; the workflow reads it at merge time. Without a Changelog section, the title is used.
-- **Merging locally** (for example to resolve conflicts): merge with `git merge --no-ff`, push, then run `scripts/changelog-pr.py <number>`, check the result and commit it. GitHub marks the pull request as merged when its commits reach `master`. The script skips pull requests already in the changelog, so it does not matter whether the workflow also ran.
+- **Merging locally** (for example to resolve conflicts): merge with `git merge --no-ff`, and push. GitHub marks the pull request as merged when its commits reach `master`, and the workflow adds its entry as for a merge on GitHub.
+- **When the workflow failed:** run `scripts/changelog-pr.py <number>`, check the result and commit it. The script skips pull requests already in the changelog.
 - **Applying a contribution by hand** (rewriting or cherry-picking it): keep the contributor as the commit author, or add a `Co-authored-by: Name <email>` line to the commit message, and credit them in the changelog entry the same way the script does.
 
 ## License
